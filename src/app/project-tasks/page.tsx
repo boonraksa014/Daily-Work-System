@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Search, X, ChevronLeft, ChevronRight, Layers } from "lucide-react";
 import { useData } from "@/lib/store";
 import { Tooltip } from "@/components/Tooltip";
+import { DatePicker } from "@/components/DatePicker";
 import type { Status } from "@/components/KanbanBoard";
 
 const NONE = "__none__";
@@ -37,6 +38,12 @@ function fmtDate(s?: string) {
   if (!s) return "-";
   return new Date(s.length <= 10 ? s + "T00:00:00" : s).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
 }
+// วันที่ (เวลาท้องถิ่น) แบบ YYYY-MM-DD ใช้เทียบกับตัวกรองช่วงวันที่
+function dayKey(s: string) {
+  if (s.length <= 10) return s;
+  const d = new Date(s);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 function fmtDateTime(s?: string) {
   if (!s) return "-";
   return new Date(s.length <= 10 ? s + "T00:00:00" : s).toLocaleString("th-TH", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -46,6 +53,8 @@ export default function ProjectTasksPage() {
   const { tasks, logEntries, projects } = useData();
   const [selected, setSelected] = useState<Set<string>>(new Set()); // ว่าง = ทุกโปรเจกต์
   const [query, setQuery] = useState("");
+  const [updatedFrom, setUpdatedFrom] = useState(""); // YYYY-MM-DD ("" = ไม่จำกัด)
+  const [updatedTo, setUpdatedTo] = useState("");
   const [page, setPage] = useState(1);
 
   const projById = useMemo(() => new Map(projects.map(p => [p.id, p])), [projects]);
@@ -85,14 +94,22 @@ export default function ProjectTasksPage() {
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => {
     return allRows
-      .filter(r => (selected.size === 0 || selected.has(projKey(r.projectId)))
-        && (!q || r.title.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)))
+      .filter(r => {
+        if (selected.size > 0 && !selected.has(projKey(r.projectId))) return false;
+        if (q && !r.title.toLowerCase().includes(q) && !r.description.toLowerCase().includes(q)) return false;
+        if (updatedFrom || updatedTo) {
+          const d = dayKey(r.updated);
+          if (updatedFrom && d < updatedFrom) return false;
+          if (updatedTo && d > updatedTo) return false;
+        }
+        return true;
+      })
       .sort((a, b) => b.updated.localeCompare(a.updated));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allRows, selected, q]);
+  }, [allRows, selected, q, updatedFrom, updatedTo]);
 
   const selKey = [...selected].sort().join(",");
-  useEffect(() => { setPage(1); }, [selKey, q]);
+  useEffect(() => { setPage(1); }, [selKey, q, updatedFrom, updatedTo]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pageCount);
@@ -145,7 +162,8 @@ export default function ProjectTasksPage() {
             )}
           </div>
 
-          <div className="relative" style={{ maxWidth: 360 }}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="relative w-full" style={{ maxWidth: 360 }}>
             <Search size={15} className="absolute top-1/2 -translate-y-1/2 left-3" style={{ color: "var(--wt-muted)" }} />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นหาหัวข้อ / รายละเอียดงาน..."
               aria-label="ค้นหางาน" className="w-full rounded-xl outline-none transition-colors"
@@ -157,6 +175,23 @@ export default function ProjectTasksPage() {
                 <X size={14} />
               </button>
             )}
+          </div>
+
+          {/* กรองตามวันที่อัปเดตล่าสุด — เลือกฝั่งเดียวก็ได้ */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span style={{ fontSize: "0.76rem", fontWeight: 800, color: "var(--wt-muted)" }}>อัปเดตล่าสุด:</span>
+            <DatePicker value={updatedFrom} max={updatedTo || undefined} onChange={setUpdatedFrom}
+              clearable placeholder="ตั้งแต่" ariaLabel="อัปเดตล่าสุดตั้งแต่วันที่" />
+            <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--wt-muted)" }}>ถึง</span>
+            <DatePicker value={updatedTo} min={updatedFrom || undefined} onChange={setUpdatedTo}
+              clearable placeholder="ถึงวันที่" ariaLabel="อัปเดตล่าสุดถึงวันที่" />
+            {(updatedFrom || updatedTo) && (
+              <button onClick={() => { setUpdatedFrom(""); setUpdatedTo(""); }} aria-label="ล้างช่วงวันที่"
+                className="rounded-full" style={{ padding: "0.28rem 0.7rem", fontSize: "0.74rem", fontWeight: 700, color: "#7c3aed", background: "var(--wt-soft2)" }}>
+                ล้างวันที่
+              </button>
+            )}
+          </div>
           </div>
         </div>
       </div>
