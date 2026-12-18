@@ -210,7 +210,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto p-4 lg:p-5" style={{ scrollbarWidth: "thin", scrollbarColor: "var(--wt-border) transparent" }}>
+        {/* relative: ให้ element ที่ position:absolute ข้างใน (เช่น .sr-only) อ้างอิง main
+            ไม่งั้นจะไปอ้างอิงทั้งหน้าแล้วดันความสูง document จนหน้าต่างทั้งบานเลื่อนได้ */}
+        <main className="relative flex-1 overflow-y-auto p-4 lg:p-5" style={{ scrollbarWidth: "thin", scrollbarColor: "var(--wt-border) transparent" }}>
           {children}
         </main>
       </div>
