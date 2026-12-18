@@ -177,7 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="relative" ref={menuRef}>
               <button onClick={() => setMenuOpen(o => !o)} aria-label="เมนูบัญชี" aria-haspopup="menu" aria-expanded={menuOpen}
                 className="flex items-center justify-center"
-                style={{ width: 40, height: 40, borderRadius: "var(--wt-r-md)", background: settings.avatarColor }}>
+                style={{ width: 40, height: 40, borderRadius: "var(--wt-r-full)", background: settings.avatarColor }}>
                 <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "white" }}>{initial}</span>
               </button>
 
@@ -185,7 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div role="menu" className="wt-popover absolute right-0 mt-2 overflow-hidden" style={{ width: 232, zIndex: 40 }}>
                   <div className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: "1px solid var(--wt-border)" }}>
                     <span className="flex items-center justify-center shrink-0"
-                      style={{ width: 36, height: 36, borderRadius: "var(--wt-r-md)", background: settings.avatarColor }}>
+                      style={{ width: 36, height: 36, borderRadius: "var(--wt-r-full)", background: settings.avatarColor }}>
                       <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "white" }}>{initial}</span>
                     </span>
                     <div className="min-w-0">

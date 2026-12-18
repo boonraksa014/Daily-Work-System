@@ -18,7 +18,7 @@ export default function ProfileSettingsPage() {
       {/* Preview */}
       <div className="flex items-center gap-4 p-4 mb-2" style={{ background: "var(--wt-soft)", borderRadius: "var(--wt-r-md)" }}>
         <div aria-hidden className="flex items-center justify-center shrink-0"
-          style={{ width: 56, height: 56, borderRadius: "var(--wt-r-lg)", background: settings.avatarColor, boxShadow: "var(--wt-shadow-card)" }}>
+          style={{ width: 56, height: 56, borderRadius: "var(--wt-r-full)", background: settings.avatarColor, boxShadow: "var(--wt-shadow-card)" }}>
           <span style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, color: "#fff" }}>{initial}</span>
         </div>
         <div className="min-w-0">

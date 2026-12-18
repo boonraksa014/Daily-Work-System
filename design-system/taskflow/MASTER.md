@@ -146,6 +146,7 @@
 | **เมนูหลัก** `.wt-nav-item` | สูง 44, ไอคอน 18 สี muted · hover = `soft2` · เลือกอยู่ (`aria-current="page"`) = พื้น `--wt-brand` ตัวขาว + `--wt-shadow-brand` · **สีเดียวทุกเมนู** |
 | **เมนูย่อย** `.wt-nav-item--sub` | สูง 40, ไอคอน 16 · เลือกอยู่ = พื้น `brand-soft` ตัว `brand-ink` (ไม่ทึบซ้อนกับเมนูหลัก) |
 | **ปุ่มไอคอน** `.wt-icon-btn` | 40×40, มุม 12, ไอคอน muted → hover พื้น soft2 ไอคอน brand-ink |
+| **รูปโปรไฟล์ (avatar)** | วงกลม `--wt-r-full` · พื้น = สีที่ผู้ใช้เลือก ตัวอักษรแรกสีขาว 800 · header 40 · เมนูบัญชี 36 · หน้าโปรไฟล์ 56 |
 | **ซ่อนบนจอใหญ่** `.wt-lg-hide` | ซ่อนเมื่อจอ ≥1024px (เช่นปุ่ม ☰ / ✕ ของเมนูมือถือ) — ใช้แทน `lg:hidden` บน element ที่มีคลาส `.wt-*` เพราะ `display` ของ `.wt-*` ชนะ utility ของ Tailwind ทำให้ `lg:hidden` ไม่มีผล |
 | **ปุ่มหลัก** | สูง 40, padding 0 16, มุม 12, `text-base` 700 · พื้น `--wt-brand` ตัว `--wt-on-brand` · hover `--wt-brand-strong` · ไม่ใช้ gradient |
 | **ปุ่มรอง** | พื้น `--wt-brand-soft` ตัว `--wt-brand-ink` |
