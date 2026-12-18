@@ -120,10 +120,12 @@
 }
 
 /* ============================================================
-   WorkTrack semantic tokens — used by the app's inline styles.
-   Swap automatically when the .dark class is on <html>.
-   Keeps the purple/pink accent identity; only neutrals change.
+   TaskFlow design tokens (--wt-*) — the source of truth is
+   design-system/taskflow/MASTER.md. Components use these instead
+   of raw hex. Everything swaps when .dark is on <html>.
    ============================================================ */
+
+/* ── Neutrals (violet-tinted) ── */
 :root {
   --wt-page: #f3f0ff;
   --wt-card: #ffffff;
@@ -131,11 +133,8 @@
   --wt-soft2: #f5f3ff;
   --wt-border: #ede9fe;
   --wt-text: #2d1f6e;
-  --wt-muted: #6b5c88; /* darkened from #7c6a9e for >4.5:1 on white/soft surfaces */
+  --wt-muted: #6b5c88; /* >4.5:1 on card/soft surfaces */
   --wt-stripe: #fdf8ff;
-  --wt-tint-blue: #f0f9ff;
-  --wt-tint-orange: #fff7ed;
-  --wt-tint-green: #f0fdf4;
 }
 
 .dark {
@@ -147,31 +146,565 @@
   --wt-text: #ece7fb;
   --wt-muted: #a99cc6;
   --wt-stripe: #221a35;
-  --wt-tint-blue: #16202e;
-  --wt-tint-orange: #2a1d12;
-  --wt-tint-green: #112318;
 }
 
-/* Per-status accent tokens for the Kanban columns. ink = label/count
-   text (readable on the column tint in both themes); line = border. */
+/* ── Brand: violet is the action color; the full logo gradient is for the logo/one hero surface only ── */
 :root {
+  --wt-brand: #7c3aed;          /* solid fills: active nav, primary button (white text 5.7:1) */
+  --wt-brand-strong: #6d28d9;   /* hover/pressed */
+  --wt-brand-soft: #f1ebff;     /* tinted backgrounds, selected rows/chips */
+  --wt-brand-ink: #6d28d9;      /* brand-colored text/icons on card or soft */
+  --wt-on-brand: #ffffff;
+  --wt-brand-gradient: linear-gradient(135deg, #2f6bff 0%, #8b3df0 50%, #e83e9c 100%);
+  --wt-wordmark-accent: #ec4899; /* "Flow" in the wordmark only (large/bold text) */
   --wt-focus: #7c3aed;
-  --wt-c-todo-ink: #0369a1;
-  --wt-c-todo-line: #bae6fd;
-  --wt-c-prog-ink: #c2410c;
-  --wt-c-prog-line: #fed7aa;
-  --wt-c-done-ink: #15803d;
-  --wt-c-done-line: #bbf7d0;
 }
 
 .dark {
+  --wt-brand: #7c3aed;
+  --wt-brand-strong: #8b5cf6;
+  --wt-brand-soft: #2e2450;
+  --wt-brand-ink: #c4b5fd;
+  --wt-on-brand: #ffffff;
+  --wt-wordmark-accent: #f472b6;
   --wt-focus: #a78bfa;
-  --wt-c-todo-ink: #7dd3fc;
-  --wt-c-todo-line: #27415a;
-  --wt-c-prog-ink: #fdba74;
-  --wt-c-prog-line: #46331c;
-  --wt-c-done-ink: #86efac;
-  --wt-c-done-line: #2c4631;
+}
+
+/* ── Status: hues come from the logo's three dots (list = blue, clock = orange, check = green).
+      solid = dots/bars/progress, soft = badge/column background, ink = text on soft, line = border.
+      Always pair status color with an icon or label — never color alone. ── */
+:root {
+  --wt-todo: #2563eb;    --wt-todo-soft: #eff6ff;    --wt-todo-ink: #1d4ed8;    --wt-todo-line: #bfdbfe;
+  --wt-prog: #f97316;    --wt-prog-soft: #fff7ed;    --wt-prog-ink: #c2410c;    --wt-prog-line: #fed7aa;
+  --wt-done: #16a34a;    --wt-done-soft: #f0fdf4;    --wt-done-ink: #15803d;    --wt-done-line: #bbf7d0;
+  --wt-pending: #d97706; --wt-pending-soft: #fffbeb; --wt-pending-ink: #b45309; --wt-pending-line: #fde68a;
+  --wt-danger: #e11d48;  --wt-danger-soft: #fff1f2;  --wt-danger-ink: #be123c;  --wt-danger-line: #fecdd3;
+  --wt-danger-strong: #e11d48; /* fill under white text (danger button, error toast): 4.7:1 */
+}
+
+.dark {
+  --wt-todo: #3b82f6;    --wt-todo-soft: #172238;    --wt-todo-ink: #93c5fd;    --wt-todo-line: #26406a;
+  --wt-prog: #fb923c;    --wt-prog-soft: #2a1d12;    --wt-prog-ink: #fdba74;    --wt-prog-line: #46331c;
+  --wt-done: #22c55e;    --wt-done-soft: #112318;    --wt-done-ink: #86efac;    --wt-done-line: #2c4631;
+  --wt-pending: #f59e0b; --wt-pending-soft: #2a2210; --wt-pending-ink: #fcd34d; --wt-pending-line: #4a3a14;
+  --wt-danger: #f43f5e;  --wt-danger-soft: #2a1219;  --wt-danger-ink: #fda4af;  --wt-danger-line: #4c1d2a;
+  --wt-danger-strong: #e11d48; /* the lighter dark-mode #f43f5e is only 3.5:1 under white text */
+}
+
+/* ── Charts: one-series mark color (line, area wash, ranked bars). Checked with the dataviz
+      validator against the card surface: lightness band + >=3:1 contrast in each mode.
+      Grid/axes use --wt-border (hairline, solid); chart text uses --wt-muted / --wt-text. ── */
+:root { --wt-chart-mark: #7c3aed; }
+.dark { --wt-chart-mark: #9d6ef7; }
+
+
+/* ── Type, shape, elevation, motion ── */
+:root {
+  --wt-font: 'Nunito', 'Noto Sans Thai Looped', system-ui, sans-serif;
+  /* root is 15px; never go below --wt-text-xs (12px) */
+  --wt-text-xs: 0.8rem;      /* 12px — captions, table headers, badges */
+  --wt-text-sm: 0.8667rem;   /* 13px — secondary text, table cells, chips */
+  --wt-text-base: 0.9333rem; /* 14px — body, inputs, buttons, nav */
+  --wt-text-md: 1.0667rem;   /* 16px — card / section titles */
+  --wt-text-lg: 1.3333rem;   /* 20px — page titles */
+  --wt-text-xl: 1.7333rem;   /* 26px — stat numbers */
+  --wt-text-2xl: 2.4rem;     /* 36px — hero numbers */
+
+  --wt-r-sm: 8px;
+  --wt-r-md: 12px;   /* controls: buttons, inputs, nav items */
+  --wt-r-lg: 16px;   /* cards */
+  --wt-r-xl: 20px;   /* dialogs, popovers */
+  --wt-r-full: 999px;
+
+  --wt-shadow-card: 0 1px 2px rgba(45, 31, 110, 0.04), 0 4px 16px rgba(124, 58, 237, 0.06);
+  --wt-shadow-pop: 0 14px 36px rgba(76, 29, 149, 0.22);
+  --wt-shadow-brand: 0 4px 12px rgba(124, 58, 237, 0.28);
+  --wt-shadow-hover: 0 8px 24px rgba(76, 29, 149, 0.12); /* lifted clickable card */
+  --wt-scrim: rgba(45, 31, 110, 0.4); /* modal backdrop */
+
+  --wt-dur-fast: 120ms;
+  --wt-dur: 180ms;
+  --wt-dur-slow: 260ms;
+  --wt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark {
+  --wt-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.22);
+  --wt-shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.5);
+  --wt-shadow-brand: 0 4px 12px rgba(124, 58, 237, 0.4);
+  --wt-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --wt-scrim: rgba(5, 3, 12, 0.6);
+}
+
+/* ── Component classes (hover/active states that inline styles can't express) ── */
+.wt-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.875rem;
+  border-radius: var(--wt-r-md);
+  color: var(--wt-text);
+  font-size: var(--wt-text-base);
+  font-weight: 600;
+  text-align: left;
+  transition: background-color var(--wt-dur) var(--wt-ease), color var(--wt-dur) var(--wt-ease);
+}
+.wt-nav-item > svg { color: var(--wt-muted); flex-shrink: 0; transition: color var(--wt-dur) var(--wt-ease); }
+.wt-nav-item:hover { background: var(--wt-soft2); }
+.wt-nav-item:hover > svg { color: var(--wt-brand-ink); }
+.wt-nav-item[aria-current="page"] {
+  background: var(--wt-brand);
+  color: var(--wt-on-brand);
+  font-weight: 800;
+  box-shadow: var(--wt-shadow-brand);
+}
+.wt-nav-item[aria-current="page"] > svg { color: var(--wt-on-brand); }
+/* sub-items (settings): selected = soft tint, not a second solid block */
+.wt-nav-item--sub { min-height: 40px; font-size: var(--wt-text-sm); }
+.wt-nav-item--sub[aria-current="page"] {
+  background: var(--wt-brand-soft);
+  color: var(--wt-brand-ink);
+  box-shadow: none;
+}
+.wt-nav-item--sub[aria-current="page"] > svg { color: var(--wt-brand-ink); }
+
+.wt-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--wt-r-md);
+  color: var(--wt-muted);
+  transition: background-color var(--wt-dur) var(--wt-ease), color var(--wt-dur) var(--wt-ease);
+}
+.wt-icon-btn:hover:not(:disabled) { background: var(--wt-soft2); color: var(--wt-brand-ink); }
+.wt-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.wt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 1rem;
+  color: var(--wt-text);
+  font-size: var(--wt-text-base);
+  font-weight: 700;
+  text-align: left;
+  transition: background-color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-menu-item:hover { background: var(--wt-soft2); }
+.wt-menu-item--danger { color: var(--wt-danger-ink); }
+.wt-menu-item--danger:hover { background: var(--wt-danger-soft); }
+
+/* Buttons: one solid violet for the primary action, never a gradient. */
+.wt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0 1rem;
+  border-radius: var(--wt-r-md);
+  font-size: var(--wt-text-base);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color var(--wt-dur-fast) var(--wt-ease), color var(--wt-dur-fast) var(--wt-ease), box-shadow var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.wt-btn--sm { min-height: 32px; padding: 0 0.75rem; font-size: var(--wt-text-sm); }
+.wt-btn--primary { background: var(--wt-brand); color: var(--wt-on-brand); box-shadow: var(--wt-shadow-brand); }
+.wt-btn--primary:hover:not(:disabled) { background: var(--wt-brand-strong); }
+.wt-btn--secondary { background: var(--wt-brand-soft); color: var(--wt-brand-ink); }
+.wt-btn--secondary:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--wt-brand); }
+.wt-btn--ghost { background: transparent; color: var(--wt-text); }
+.wt-btn--ghost:hover:not(:disabled) { background: var(--wt-soft2); }
+.wt-btn--danger { background: var(--wt-danger-strong); color: #ffffff; }
+.wt-btn--danger:hover:not(:disabled) { filter: brightness(0.92); }
+
+/* Status badge: soft fill + ink text + an icon (status is never color alone). */
+.wt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--wt-r-full);
+  font-size: var(--wt-text-xs);
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.wt-badge > svg { flex-shrink: 0; }
+.wt-badge--todo    { background: var(--wt-todo-soft);    color: var(--wt-todo-ink); }
+.wt-badge--prog    { background: var(--wt-prog-soft);    color: var(--wt-prog-ink); }
+.wt-badge--done    { background: var(--wt-done-soft);    color: var(--wt-done-ink); }
+.wt-badge--pending { background: var(--wt-pending-soft); color: var(--wt-pending-ink); }
+.wt-badge--danger  { background: var(--wt-danger-soft);  color: var(--wt-danger-ink); }
+/* Priority (class suffix = Priority value). Low is neutral so it never reads as "done" green. */
+.wt-badge--pri-high   { background: var(--wt-danger-soft);  color: var(--wt-danger-ink); }
+.wt-badge--pri-medium { background: var(--wt-pending-soft); color: var(--wt-pending-ink); }
+.wt-badge--pri-low    { background: var(--wt-soft2);        color: var(--wt-muted); }
+
+/* Filter chip: toggle with aria-pressed. */
+.wt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  padding: 0 0.75rem;
+  border-radius: var(--wt-r-full);
+  border: 1px solid var(--wt-border);
+  background: var(--wt-card);
+  color: var(--wt-muted);
+  font-size: var(--wt-text-sm);
+  font-weight: 700;
+  transition: background-color var(--wt-dur-fast) var(--wt-ease), border-color var(--wt-dur-fast) var(--wt-ease), color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-chip:hover { border-color: var(--wt-brand); color: var(--wt-text); }
+.wt-chip[aria-pressed="true"] { background: var(--wt-brand-soft); border-color: var(--wt-brand); color: var(--wt-brand-ink); }
+
+.wt-card {
+  background: var(--wt-card);
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-r-lg);
+  box-shadow: var(--wt-shadow-card);
+  padding: 1.25rem;
+}
+@media (max-width: 640px) { .wt-card { padding: 1rem; } }
+
+/* Clickable card (e.g. dashboard stats): lifts, brand border, arrow nudges right. */
+.wt-card--link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--wt-dur) var(--wt-ease), box-shadow var(--wt-dur) var(--wt-ease), border-color var(--wt-dur) var(--wt-ease);
+}
+.wt-card--link:hover { transform: translateY(-2px); border-color: var(--wt-brand); box-shadow: var(--wt-shadow-hover); }
+.wt-card--link .wt-card-arrow { color: var(--wt-muted); transition: transform var(--wt-dur) var(--wt-ease), color var(--wt-dur) var(--wt-ease); }
+.wt-card--link:hover .wt-card-arrow { color: var(--wt-brand-ink); transform: translateX(2px); }
+
+/* User-picked color dot (project color, priority). The ring keeps dark colors visible on dark surfaces. */
+.wt-dot { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.dark .wt-dot { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
+
+/* Neutral meta chip: tags (#name), category (emoji + name), project (dot + name). Never status colors. */
+.wt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--wt-r-full);
+  background: var(--wt-soft2);
+  color: var(--wt-text);
+  font-size: var(--wt-text-xs);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.wt-tag--muted { color: var(--wt-muted); }
+.wt-tag-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  color: var(--wt-muted);
+  transition: background-color var(--wt-dur-fast) var(--wt-ease), color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-tag-x:hover { background: var(--wt-border); color: var(--wt-text); }
+
+/* Custom checkbox box. Put a visually-hidden <input> right inside the <label> for keyboard focus. */
+.wt-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--wt-muted);
+  background: var(--wt-card);
+  color: var(--wt-on-brand);
+  transition: background-color var(--wt-dur-fast) var(--wt-ease), border-color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-checkbox--lg { width: 22px; height: 22px; border-radius: 6px; }
+.wt-checkbox[data-checked="true"] { background: var(--wt-brand); border-color: var(--wt-brand); }
+label:has(> input:focus-visible) .wt-checkbox { outline: 2px solid var(--wt-focus); outline-offset: 2px; }
+
+/* Kanban */
+.wt-kcard {
+  background: var(--wt-card);
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-r-md);
+  box-shadow: var(--wt-shadow-card);
+  transition: transform var(--wt-dur) var(--wt-ease), box-shadow var(--wt-dur) var(--wt-ease);
+}
+.wt-kcard:hover { transform: translateY(-2px); box-shadow: var(--wt-shadow-hover); }
+/* Column "add" button: set --wt-col-line / --wt-col-solid inline per column. */
+.wt-col-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 40px;
+  border-radius: var(--wt-r-md);
+  border: 1px dashed var(--wt-col-line);
+  background: var(--wt-card);
+  font-size: var(--wt-text-sm);
+  font-weight: 700;
+  transition: border-color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-col-add:hover { border-style: solid; border-color: var(--wt-col-solid); }
+
+/* Icon tile: tinted square behind an icon (card headers, stat cards, list rows). */
+.wt-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--wt-r-md);
+  background: var(--wt-brand-soft);
+  color: var(--wt-brand-ink);
+}
+.wt-icon-tile--sm      { width: 28px; height: 28px; border-radius: var(--wt-r-sm); }
+.wt-icon-tile--todo    { background: var(--wt-todo-soft);    color: var(--wt-todo-ink); }
+.wt-icon-tile--prog    { background: var(--wt-prog-soft);    color: var(--wt-prog-ink); }
+.wt-icon-tile--done    { background: var(--wt-done-soft);    color: var(--wt-done-ink); }
+.wt-icon-tile--pending { background: var(--wt-pending-soft); color: var(--wt-pending-ink); }
+.wt-icon-tile--danger  { background: var(--wt-danger-soft);  color: var(--wt-danger-ink); }
+.wt-icon-tile--muted   { background: var(--wt-soft2);        color: var(--wt-muted); }
+
+/* On/off switch: <button role="switch" aria-checked>. Off track = muted, on = brand; the thumb takes
+   the card color when off so it stays visible on the muted track in both modes. Hit area is padded to ~44px. */
+.wt-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 24px;
+  padding: 3px;
+  border-radius: var(--wt-r-full);
+  background: var(--wt-muted);
+  cursor: pointer;
+  transition: background-color var(--wt-dur) var(--wt-ease);
+}
+.wt-switch::before { content: ""; position: absolute; inset: -10px -2px; }
+.wt-switch::after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: var(--wt-r-full);
+  background: var(--wt-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform var(--wt-dur) var(--wt-ease), background-color var(--wt-dur) var(--wt-ease);
+}
+.wt-switch[aria-checked="true"] { background: var(--wt-brand); }
+.wt-switch[aria-checked="true"]::after { transform: translateX(16px); background: var(--wt-on-brand); }
+.wt-switch:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Native color picker shown as a swatch box the same height as .wt-input. */
+.wt-color {
+  width: 56px;
+  height: 40px;
+  padding: 3px;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-r-md);
+  background: var(--wt-soft);
+  cursor: pointer;
+}
+.wt-color::-webkit-color-swatch-wrapper { padding: 0; }
+.wt-color::-webkit-color-swatch { border: none; border-radius: var(--wt-r-sm); }
+.wt-color::-moz-color-swatch { border: none; border-radius: var(--wt-r-sm); }
+
+.wt-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 0.875rem;
+  border-radius: var(--wt-r-md);
+  border: 1px solid var(--wt-border);
+  background: var(--wt-soft);
+  color: var(--wt-text);
+  font-family: inherit;
+  font-size: var(--wt-text-base);
+  outline: none;
+  transition: border-color var(--wt-dur-fast) var(--wt-ease), box-shadow var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-input::placeholder { color: var(--wt-muted); opacity: 1; }
+.wt-input:focus-visible,
+.wt-input[aria-expanded="true"] { border-color: var(--wt-brand); box-shadow: 0 0 0 3px var(--wt-brand-soft); outline: none; }
+textarea.wt-input { min-height: 0; padding: 0.625rem 0.875rem; line-height: 1.6; resize: none; }
+/* .wt-input on a <button> (select / date triggers) */
+button.wt-input { display: inline-flex; align-items: center; gap: 0.5rem; text-align: left; cursor: pointer; }
+button.wt-input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.wt-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--wt-text-sm);
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--wt-text);
+}
+
+/* Outline button: neutral secondary action (Cancel / Close in dialogs). */
+.wt-btn--outline { background: transparent; color: var(--wt-text); box-shadow: inset 0 0 0 1px var(--wt-border); }
+.wt-btn--outline:hover:not(:disabled) { background: var(--wt-soft2); }
+
+.wt-icon-btn--sm { width: 32px; height: 32px; border-radius: var(--wt-r-sm); }
+.wt-icon-btn--danger { color: var(--wt-danger-ink); }
+.wt-icon-btn--danger:hover:not(:disabled) { background: var(--wt-danger-soft); color: var(--wt-danger-ink); }
+
+/* Data table. Hairline rows, hover = soft2. Cells pad 10px each side, so wrap the table in a
+   container with margin-inline: -0.625rem to line the text up with the card's content edge.
+   Numeric columns: add .wt-num to both th and td (right-aligned, tabular figures). */
+.wt-table { width: 100%; border-collapse: collapse; }
+.wt-table th {
+  padding: 0 0.625rem 0.625rem;
+  border-bottom: 1px solid var(--wt-border);
+  background: var(--wt-card);
+  color: var(--wt-muted);
+  font-size: var(--wt-text-xs);
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+.wt-table td {
+  padding: 0.75rem 0.625rem;
+  border-bottom: 1px solid var(--wt-border);
+  color: var(--wt-text);
+  font-size: var(--wt-text-sm);
+  vertical-align: middle;
+}
+.wt-table tbody tr:last-child td { border-bottom: 0; }
+.wt-table tbody tr { transition: background-color var(--wt-dur-fast) var(--wt-ease); }
+.wt-table tbody tr:hover { background: var(--wt-soft2); }
+.wt-table .wt-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wt-table--sticky thead th { position: sticky; top: 0; z-index: 1; }
+
+/* Segmented toggle (2–3 mutually exclusive views). Buttons use aria-pressed. */
+.wt-segment {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--wt-r-md);
+  background: var(--wt-soft2);
+  border: 1px solid var(--wt-border);
+}
+.wt-segment > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 32px;
+  padding: 0 0.75rem;
+  border-radius: calc(var(--wt-r-md) - 3px);
+  color: var(--wt-muted);
+  font-size: var(--wt-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color var(--wt-dur-fast) var(--wt-ease), color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-segment > button:hover { color: var(--wt-text); }
+.wt-segment > button[aria-pressed="true"] { background: var(--wt-card); color: var(--wt-brand-ink); box-shadow: var(--wt-shadow-card); }
+
+/* Floating surfaces. Popover = dropdowns, calendar, menus (radius 16). Dialog = modal (radius 20). */
+.wt-popover {
+  background: var(--wt-card);
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-r-lg);
+  box-shadow: var(--wt-shadow-pop);
+  animation: wt-pop-in var(--wt-dur-fast) var(--wt-ease);
+}
+
+.wt-option {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 0.75rem;
+  border-radius: var(--wt-r-sm);
+  color: var(--wt-text);
+  font-size: var(--wt-text-base);
+  font-weight: 500;
+  text-align: left;
+  transition: background-color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-option:hover { background: var(--wt-soft2); }
+.wt-option[aria-selected="true"] { background: var(--wt-brand-soft); font-weight: 700; }
+
+.wt-cal-day {
+  height: 34px;
+  border-radius: var(--wt-r-sm);
+  border: 1px solid transparent;
+  color: var(--wt-text);
+  font-size: var(--wt-text-sm);
+  font-weight: 600;
+  transition: background-color var(--wt-dur-fast) var(--wt-ease);
+}
+.wt-cal-day:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--wt-soft2); }
+.wt-cal-day[aria-current="date"] { border-color: var(--wt-brand-ink); font-weight: 800; }
+.wt-cal-day[aria-pressed="true"] { background: var(--wt-brand); border-color: transparent; color: var(--wt-on-brand); font-weight: 800; }
+.wt-cal-day:disabled { opacity: 0.3; cursor: not-allowed; }
+
+.wt-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--wt-scrim);
+  backdrop-filter: blur(4px);
+}
+.wt-dialog {
+  width: 100%;
+  max-width: 24rem;
+  padding: 1.5rem;
+  background: var(--wt-card);
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-r-xl);
+  box-shadow: var(--wt-shadow-pop);
+  animation: wt-pop-in var(--wt-dur) var(--wt-ease);
+}
+.wt-dialog-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--wt-r-md);
+  background: var(--wt-brand-soft);
+  color: var(--wt-brand-ink);
+}
+.wt-dialog-icon--danger { background: var(--wt-danger-soft); color: var(--wt-danger-ink); }
+
+/* Inverse surface: tooltip, toast, sync indicator. */
+.wt-tooltip {
+  max-width: 320px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--wt-r-sm);
+  background: var(--wt-text);
+  color: var(--wt-card);
+  box-shadow: var(--wt-shadow-pop);
+  font-size: var(--wt-text-xs);
+  font-weight: 600;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  text-align: left;
+  pointer-events: none;
+  animation: wt-fade-in var(--wt-dur-fast) var(--wt-ease);
 }
 
 /* Tailwind bg-white cards follow the card token in dark mode.
@@ -185,6 +718,12 @@
 @keyframes wt-pop-in {
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to   { opacity: 1; transform: none; }
+}
+
+/* Opacity-only entrance, for elements positioned with an inline transform (tooltip). */
+@keyframes wt-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 /* Pulsing dot for the "saving…" sync indicator */
@@ -221,7 +760,7 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Nunito', 'Nunito Sans', system-ui, sans-serif;
+    font-family: var(--wt-font);
   }
 
   /**

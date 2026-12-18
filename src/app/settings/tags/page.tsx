@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Pencil, Trash2, Check, X, ToggleLeft, ToggleRight } from "lucide-react";
+import { Bookmark, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useData } from "@/lib/store";
+import { EmptyState } from "@/components/Section";
+import { InactiveTag, ListRow, SettingsCard, Switch } from "@/components/SettingsUI";
 
 export default function TagsSettingsPage() {
   const { tasks, tags: tagDefs, addTag, setTagActive, renameTag, removeTag } = useData();
@@ -30,90 +32,68 @@ export default function TagsSettingsPage() {
   }
 
   const exists = names.some(n => n.toLowerCase() === newTag.trim().toLowerCase());
+  const dupe = exists && !!newTag.trim();
 
   return (
-    <div className="mx-auto" style={{ maxWidth: 720 }}>
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <h2 style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--wt-text)" }}>แท็ก</h2>
-        <p style={{ fontSize: "0.78rem", color: "var(--wt-muted)" }}>จัดการแท็กสำหรับงาน Kanban — เพิ่ม เปลี่ยนชื่อ หรือลบ (มีผลกับทุกงาน)</p>
-
-        {/* Create */}
-        <form onSubmit={create} className="flex items-center gap-2 mt-4">
-          <input value={newTag} onChange={e => setNewTag(e.target.value)} placeholder="ชื่อแท็กใหม่..."
-            aria-label="ชื่อแท็กใหม่"
-            className="flex-1 px-4 py-2.5 rounded-xl outline-none transition-colors"
-            style={{ border: "2px solid var(--wt-border)", background: "var(--wt-soft)", color: "var(--wt-text)", fontFamily: "inherit", fontSize: "0.88rem" }}
-            onFocus={e => (e.target.style.borderColor = "#a78bfa")} onBlur={e => (e.target.style.borderColor = "var(--wt-border)")} />
-          <button type="submit" disabled={!newTag.trim() || exists}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl transition-opacity"
-            style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#fff", fontSize: "0.85rem", fontWeight: 800, border: "none", opacity: (!newTag.trim() || exists) ? 0.5 : 1, cursor: (!newTag.trim() || exists) ? "not-allowed" : "pointer" }}>
-            <Plus size={15} /> เพิ่ม
+    <SettingsCard id="set-tags" icon={Bookmark} title="แท็ก" subtitle="จัดการแท็กสำหรับงาน Kanban — เพิ่ม เปลี่ยนชื่อ หรือลบ (มีผลกับทุกงาน)">
+      {/* Create */}
+      <form onSubmit={create}>
+        <label htmlFor="tag-new" className="wt-label">เพิ่มแท็กใหม่</label>
+        <div className="flex items-center gap-2">
+          <input id="tag-new" value={newTag} onChange={e => setNewTag(e.target.value)} placeholder="ชื่อแท็กใหม่..."
+            aria-invalid={dupe} aria-describedby={dupe ? "tag-new-err" : undefined}
+            className="wt-input flex-1" style={dupe ? { borderColor: "var(--wt-danger)" } : undefined} />
+          <button type="submit" disabled={!newTag.trim() || exists} className="wt-btn wt-btn--primary shrink-0">
+            <Plus size={16} aria-hidden /> เพิ่ม
           </button>
-        </form>
-        {exists && newTag.trim() && <p style={{ fontSize: "0.72rem", color: "#e11d48", marginTop: 4 }}>มีแท็กนี้อยู่แล้ว</p>}
+        </div>
+        {dupe && <p id="tag-new-err" role="alert" style={{ fontSize: "var(--wt-text-xs)", fontWeight: 600, color: "var(--wt-danger-ink)", marginTop: 6 }}>มีแท็กนี้อยู่แล้ว</p>}
+      </form>
 
-        <div className="space-y-2 mt-4">
-          {names.length === 0 && (
-            <div className="text-center py-10" style={{ color: "var(--wt-muted)" }}>
-              <p style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--wt-text)" }}>ยังไม่มีแท็ก</p>
-              <p style={{ fontSize: "0.8rem", marginTop: 2 }}>พิมพ์ชื่อด้านบนเพื่อเพิ่มแท็กแรก</p>
-            </div>
-          )}
+      <div className="mt-4">
+        {names.length === 0 && (
+          <EmptyState emoji="🔖" text="ยังไม่มีแท็ก" hint="พิมพ์ชื่อด้านบนเพื่อเพิ่มแท็กแรก" />
+        )}
 
+        <ul className="space-y-2">
           {names.map(tag => {
             const active = isActiveOf(tag);
-            return (
-            <div key={tag} className="group flex items-center gap-3 rounded-2xl p-3"
-              style={{ border: "1px solid var(--wt-border)", background: "var(--wt-card)", opacity: editing === tag || active ? 1 : 0.55 }}>
-              {editing === tag ? (
-                <>
-                  <input value={draft} onChange={e => setDraft(e.target.value)} autoFocus
-                    onKeyDown={e => { if (e.key === "Enter") commitEdit(tag); if (e.key === "Escape") setEditing(null); }}
-                    className="flex-1 px-3 py-2 rounded-xl outline-none"
-                    style={{ border: "2px solid #a78bfa", background: "var(--wt-soft)", color: "var(--wt-text)", fontFamily: "inherit", fontSize: "0.88rem" }} />
-                  <button onClick={() => commitEdit(tag)} aria-label="บันทึก" className="p-2 rounded-xl" style={{ color: "#059669" }}
-                    onMouseEnter={e => (e.currentTarget.style.background = "rgba(5,150,105,0.1)")}
-                    onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                    <Check size={16} />
-                  </button>
-                  <button onClick={() => setEditing(null)} aria-label="ยกเลิก" className="p-2 rounded-xl" style={{ color: "var(--wt-muted)" }}
-                    onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                    onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                    <X size={16} />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span className="rounded-full px-3 py-1" style={{ background: "var(--wt-soft2)", color: "var(--wt-text)", fontSize: "0.82rem", fontWeight: 700 }}>#{tag}</span>
-                  <span className="flex-1 flex items-center gap-2" style={{ fontSize: "0.74rem", color: "var(--wt-muted)" }}>
-                    ใช้ใน {usageOf(tag)} งาน
-                    {!active && <span className="rounded-full px-2 py-0.5" style={{ fontSize: "0.64rem", fontWeight: 800, background: "var(--wt-soft2)", color: "var(--wt-muted)" }}>ปิดใช้งาน</span>}
+            return editing === tag ? (
+              <li key={tag} className="flex items-center gap-2 p-2" style={{ background: "var(--wt-soft)", borderRadius: "var(--wt-r-md)", border: "1px solid var(--wt-brand)" }}>
+                <input value={draft} onChange={e => setDraft(e.target.value)} autoFocus aria-label={`ชื่อใหม่ของแท็ก ${tag}`}
+                  onKeyDown={e => { if (e.key === "Enter") commitEdit(tag); if (e.key === "Escape") setEditing(null); }}
+                  className="wt-input flex-1" />
+                <button type="button" onClick={() => commitEdit(tag)} aria-label="บันทึก" className="wt-icon-btn wt-icon-btn--sm" style={{ color: "var(--wt-done-ink)" }}>
+                  <Check size={16} aria-hidden />
+                </button>
+                <button type="button" onClick={() => setEditing(null)} aria-label="ยกเลิก" className="wt-icon-btn wt-icon-btn--sm">
+                  <X size={16} aria-hidden />
+                </button>
+              </li>
+            ) : (
+              <ListRow key={tag} dim={!active} actions={<>
+                <Switch checked={active} label={`เปิดใช้งานแท็ก ${tag}`} onChange={on => setTagActive(tag, on)} />
+                <button type="button" onClick={() => startEdit(tag)} aria-label={`เปลี่ยนชื่อ ${tag}`} className="wt-icon-btn wt-icon-btn--sm">
+                  <Pencil size={16} aria-hidden />
+                </button>
+                <button type="button" onClick={() => removeTag(tag)} aria-label={`ลบ ${tag}`} className="wt-icon-btn wt-icon-btn--sm wt-icon-btn--danger">
+                  <Trash2 size={16} aria-hidden />
+                </button>
+              </>}>
+                <div className="min-w-0">
+                  <span className="wt-tag" style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700, padding: "0.125rem 0.625rem", background: "var(--wt-card)" }}>
+                    <span className="truncate" title={`#${tag}`}>#{tag}</span>
                   </span>
-                  <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                    <button onClick={() => setTagActive(tag, !active)} aria-label={active ? `ปิดใช้งาน ${tag}` : `เปิดใช้งาน ${tag}`} title={active ? "ปิดใช้งาน" : "เปิดใช้งาน"}
-                      className="p-2 rounded-xl" style={{ color: active ? "#7c3aed" : "var(--wt-muted)" }}
-                      onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                      onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                      {active ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
-                    </button>
-                    <button onClick={() => startEdit(tag)} aria-label={`เปลี่ยนชื่อ ${tag}`} className="p-2 rounded-xl" style={{ color: "var(--wt-muted)" }}
-                      onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                      onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                      <Pencil size={15} />
-                    </button>
-                    <button onClick={() => removeTag(tag)} aria-label={`ลบ ${tag}`} className="p-2 rounded-xl" style={{ color: "#f43f5e" }}
-                      onMouseEnter={e => (e.currentTarget.style.background = "rgba(244,63,94,0.1)")}
-                      onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+                  <p className="flex items-center gap-2" style={{ fontSize: "var(--wt-text-xs)", color: "var(--wt-muted)", marginTop: 4 }}>
+                    ใช้ใน {usageOf(tag)} งาน
+                    {!active && <InactiveTag />}
+                  </p>
+                </div>
+              </ListRow>
             );
           })}
-        </div>
+        </ul>
       </div>
-    </div>
+    </SettingsCard>
   );
 }

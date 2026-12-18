@@ -29,23 +29,16 @@ export function Tooltip({ label, children, wrapperStyle }: Props) {
       style={{ display: "inline-block", maxWidth: "100%", ...wrapperStyle }}>
       {children}
       {tip && (
-        <span role="tooltip"
+        <span role="tooltip" className="wt-tooltip"
           style={{
-            position: "fixed", left: tip.x, top: tip.y,
+            position: "fixed", left: tip.x, top: tip.y, zIndex: 100,
             transform: `translate(-50%, ${tip.below ? "0" : "-100%"})`,
-            maxWidth: 320, zIndex: 100, pointerEvents: "none",
-            background: "var(--wt-text)", color: "var(--wt-card)",
-            fontSize: "0.76rem", fontWeight: 600, lineHeight: 1.55,
-            padding: "0.5rem 0.7rem", borderRadius: 10,
-            boxShadow: "0 8px 24px rgba(45,31,110,0.30)",
-            whiteSpace: "pre-wrap", textAlign: "left",
-            animation: "wt-pop-in 0.12s ease-out",
           }}>
           {label}
           {/* ลูกศร */}
           <span style={{
             position: "absolute", left: "50%", width: 9, height: 9,
-            background: "var(--wt-text)", transform: "translateX(-50%) rotate(45deg)",
+            background: "inherit", transform: "translateX(-50%) rotate(45deg)",
             [tip.below ? "top" : "bottom"]: -4,
           } as CSSProperties} />
         </span>

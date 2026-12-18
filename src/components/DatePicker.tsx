@@ -61,10 +61,7 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
   const triggerLabel = value
     ? parseKey(value).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" })
     : placeholder;
-
-  const triggerStyle: React.CSSProperties = tone === "light"
-    ? { background: "rgba(255,255,255,0.2)", color: "white", border: "1px solid rgba(255,255,255,0.3)" }
-    : { background: "var(--wt-soft)", color: value ? "var(--wt-text)" : "var(--wt-muted)", border: "2px solid var(--wt-border)" };
+  const triggerAria = value ? `${ariaLabel ?? "เลือกวันที่"}: ${triggerLabel}` : (ariaLabel ?? "เลือกวันที่");
 
   // calendar grid
   const first = new Date(view.y, view.m, 1);
@@ -76,37 +73,42 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
 
   return (
     <>
-      <button type="button" onClick={openAt} aria-label={ariaLabel ?? "เลือกวันที่"} aria-haspopup="dialog"
-        className="inline-flex items-center gap-1.5 rounded-xl outline-none transition-colors"
-        style={{ ...triggerStyle, padding: tone === "light" ? "0.35rem 0.7rem" : "0.55rem 0.8rem", fontSize: "0.8rem", fontWeight: 600 }}>
-        <Calendar size={14} /> {triggerLabel}
-      </button>
+      {tone === "light" ? (
+        <button type="button" onClick={openAt} aria-label={triggerAria} aria-haspopup="dialog" aria-expanded={open}
+          className="inline-flex items-center gap-1.5 transition-colors bg-white/20 hover:bg-white/30"
+          style={{ minHeight: 32, padding: "0 0.75rem", borderRadius: "var(--wt-r-md)", color: "#fff", border: "1px solid rgba(255,255,255,0.3)", fontSize: "var(--wt-text-sm)", fontWeight: 600 }}>
+          <Calendar size={14} aria-hidden /> {triggerLabel}
+        </button>
+      ) : (
+        <button type="button" onClick={openAt} aria-label={triggerAria} aria-haspopup="dialog" aria-expanded={open}
+          className="wt-input"
+          style={{ width: "auto", color: value ? "var(--wt-text)" : "var(--wt-muted)", fontWeight: value ? 600 : 400 }}>
+          <Calendar size={16} aria-hidden style={{ color: "var(--wt-muted)", flexShrink: 0 }} /> {triggerLabel}
+        </button>
+      )}
 
       {open && pos && (
         <>
           <div className="fixed inset-0" style={{ zIndex: 90 }} onClick={() => setOpen(false)} />
-          <div role="dialog" aria-label="ปฏิทิน"
-            className="fixed rounded-2xl p-3"
-            style={{ top: pos.top ?? undefined, bottom: pos.bottom ?? undefined, left: pos.x, width: CAL_WIDTH, zIndex: 91, background: "var(--wt-card)", border: "1px solid var(--wt-border)", boxShadow: "0 14px 36px rgba(76,29,149,0.22)", transformOrigin: pos.bottom !== null ? "bottom" : "top", animation: "wt-pop-in 0.14s cubic-bezier(0.22,1,0.36,1)" }}>
+          <div role="dialog" aria-label="ปฏิทิน" className="wt-popover fixed p-3"
+            style={{ top: pos.top ?? undefined, bottom: pos.bottom ?? undefined, left: pos.x, width: CAL_WIDTH, zIndex: 91, transformOrigin: pos.bottom !== null ? "bottom" : "top" }}>
             {/* Month nav */}
             <div className="flex items-center justify-between mb-2">
               <button type="button" onClick={() => setView(v => v.m === 0 ? { y: v.y - 1, m: 11 } : { y: v.y, m: v.m - 1 })}
-                aria-label="เดือนก่อนหน้า" className="p-1.5 rounded-lg transition-colors" style={{ color: "var(--wt-muted)" }}
-                onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")} onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                <ChevronLeft size={16} />
+                aria-label="เดือนก่อนหน้า" className="wt-icon-btn wt-icon-btn--sm">
+                <ChevronLeft size={16} aria-hidden />
               </button>
-              <span style={{ fontSize: "0.85rem", fontWeight: 800, color: "var(--wt-text)" }}>{monthLabel}</span>
+              <span aria-live="polite" style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "var(--wt-text)" }}>{monthLabel}</span>
               <button type="button" onClick={() => setView(v => v.m === 11 ? { y: v.y + 1, m: 0 } : { y: v.y, m: v.m + 1 })}
-                aria-label="เดือนถัดไป" className="p-1.5 rounded-lg transition-colors" style={{ color: "var(--wt-muted)" }}
-                onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")} onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                <ChevronRight size={16} />
+                aria-label="เดือนถัดไป" className="wt-icon-btn wt-icon-btn--sm">
+                <ChevronRight size={16} aria-hidden />
               </button>
             </div>
 
             {/* Weekday header */}
-            <div className="grid grid-cols-7 gap-0.5 mb-1">
+            <div className="grid grid-cols-7 gap-0.5 mb-1" aria-hidden>
               {WEEKDAYS.map((w, i) => (
-                <div key={i} className="text-center" style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--wt-muted)", padding: "2px 0" }}>{w}</div>
+                <div key={i} className="text-center" style={{ fontSize: "var(--wt-text-xs)", fontWeight: 700, color: "var(--wt-muted)", padding: "2px 0" }}>{w}</div>
               ))}
             </div>
 
@@ -115,21 +117,9 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
               {Array.from({ length: startOffset }, (_, i) => <div key={`b${i}`} />)}
               {Array.from({ length: daysInMonth }, (_, i) => i + 1).map(day => {
                 const key = toKey(new Date(view.y, view.m, day));
-                const selected = key === value;
-                const isToday = key === todayKey;
-                const off = disabled(key);
                 return (
-                  <button key={day} type="button" disabled={off} onClick={() => pick(day)}
-                    className="rounded-lg transition-colors"
-                    style={{
-                      height: 32, fontSize: "0.8rem", fontWeight: selected || isToday ? 800 : 600,
-                      cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.3 : 1,
-                      background: selected ? "linear-gradient(135deg, #7c3aed, #a855f7)" : "transparent",
-                      color: selected ? "#fff" : "var(--wt-text)",
-                      border: isToday && !selected ? "1px solid #a78bfa" : "1px solid transparent",
-                    }}
-                    onMouseEnter={e => { if (!selected && !off) e.currentTarget.style.background = "var(--wt-soft2)"; }}
-                    onMouseLeave={e => { if (!selected) e.currentTarget.style.background = "transparent"; }}>
+                  <button key={day} type="button" disabled={disabled(key)} onClick={() => pick(day)}
+                    className="wt-cal-day" aria-pressed={key === value} aria-current={key === todayKey ? "date" : undefined}>
                     {day}
                   </button>
                 );
@@ -139,11 +129,11 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
             {/* Footer */}
             <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid var(--wt-border)" }}>
               <button type="button" onClick={() => { onChange(todayKey); setOpen(false); }}
-                style={{ fontSize: "0.76rem", fontWeight: 700, color: "#7c3aed" }}>วันนี้</button>
+                className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-brand-ink)", paddingInline: "0.5rem" }}>วันนี้</button>
               {clearable && value && (
                 <button type="button" onClick={() => { onChange(""); setOpen(false); }}
-                  className="inline-flex items-center gap-1" style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--wt-muted)" }}>
-                  <X size={12} /> ล้าง
+                  className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-muted)", paddingInline: "0.5rem", gap: "0.25rem" }}>
+                  <X size={14} aria-hidden /> ล้าง
                 </button>
               )}
             </div>

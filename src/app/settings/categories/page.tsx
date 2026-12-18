@@ -1,14 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Pencil, Trash2, X, ToggleLeft, ToggleRight } from "lucide-react";
+import { useId, useState } from "react";
+import { Info, Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { useData } from "@/lib/store";
+import { EmptyState } from "@/components/Section";
+import { FORM_BOX, InactiveTag, ListRow, SettingsCard, Switch } from "@/components/SettingsUI";
 import type { Category } from "@/types";
-
-const inputStyle: React.CSSProperties = {
-  border: "2px solid var(--wt-border)", background: "var(--wt-soft)",
-  color: "var(--wt-text)", fontFamily: "inherit", fontSize: "0.9rem",
-};
 
 interface CategoryFormProps {
   initial?: Category;
@@ -20,6 +17,7 @@ function CategoryForm({ initial, onSave, onCancel }: CategoryFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [emoji, setEmoji] = useState(initial?.emoji ?? "🏷️");
   const [color, setColor] = useState(initial?.color ?? "#7c3aed");
+  const uid = useId();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,28 +26,24 @@ function CategoryForm({ initial, onSave, onCancel }: CategoryFormProps) {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-2xl p-4 flex flex-wrap items-end gap-3" style={{ background: "var(--wt-soft)", border: "2px solid #a78bfa" }}>
+    <form onSubmit={submit} onKeyDown={e => { if (e.key === "Escape") onCancel(); }}
+      aria-label={initial ? `แก้ไขหมวดหมู่ ${initial.name}` : "เพิ่มหมวดหมู่"} className="flex flex-wrap items-end gap-3" style={FORM_BOX}>
       <div>
-        <label style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--wt-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>ไอคอน</label>
-        <input value={emoji} onChange={e => setEmoji(e.target.value)} maxLength={4} aria-label="อีโมจิ"
-          className="block mt-1 rounded-xl outline-none text-center" style={{ ...inputStyle, width: 56, padding: "0.55rem 0", fontSize: "1.1rem" }} />
+        <label htmlFor={`${uid}-emoji`} className="wt-label">ไอคอน</label>
+        <input id={`${uid}-emoji`} value={emoji} onChange={e => setEmoji(e.target.value)} maxLength={4}
+          className="wt-input" style={{ width: 56, padding: 0, textAlign: "center", fontSize: "1.1rem" }} />
       </div>
       <div className="flex-1" style={{ minWidth: 160 }}>
-        <label style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--wt-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>ชื่อหมวดหมู่ *</label>
-        <input value={name} onChange={e => setName(e.target.value)} autoFocus placeholder="เช่น พัฒนาระบบ"
-          className="block w-full mt-1 px-3 py-2.5 rounded-xl outline-none" style={inputStyle} />
+        <label htmlFor={`${uid}-name`} className="wt-label">ชื่อหมวดหมู่ *</label>
+        <input id={`${uid}-name`} value={name} onChange={e => setName(e.target.value)} autoFocus placeholder="เช่น พัฒนาระบบ" required className="wt-input" />
       </div>
       <div>
-        <label style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--wt-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>สี</label>
-        <input type="color" value={color} onChange={e => setColor(e.target.value)} aria-label="สีหมวดหมู่"
-          className="block mt-1 rounded-xl" style={{ width: 56, height: 42, border: "2px solid var(--wt-border)", background: "var(--wt-soft)", cursor: "pointer", padding: 2 }} />
+        <label htmlFor={`${uid}-color`} className="wt-label">สี</label>
+        <input id={`${uid}-color`} type="color" value={color} onChange={e => setColor(e.target.value)} className="wt-color block" />
       </div>
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="px-4 py-2.5 rounded-xl" style={{ border: "2px solid var(--wt-border)", color: "var(--wt-muted)", fontSize: "0.85rem", fontWeight: 700, background: "transparent" }}>ยกเลิก</button>
-        <button type="submit" disabled={!name.trim()} className="px-4 py-2.5 rounded-xl transition-opacity"
-          style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#fff", fontSize: "0.85rem", fontWeight: 800, border: "none", opacity: name.trim() ? 1 : 0.5, cursor: name.trim() ? "pointer" : "not-allowed" }}>
-          {initial ? "บันทึก" : "เพิ่ม"}
-        </button>
+        <button type="button" onClick={onCancel} className="wt-btn wt-btn--outline">ยกเลิก</button>
+        <button type="submit" disabled={!name.trim()} className="wt-btn wt-btn--primary">{initial ? "บันทึก" : "เพิ่ม"}</button>
       </div>
     </form>
   );
@@ -63,86 +57,63 @@ export default function CategoriesSettingsPage() {
   const usageOf = (name: string) => logEntries.filter(e => e.category === name).length;
 
   return (
-    <div className="mx-auto" style={{ maxWidth: 720 }}>
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <div className="flex items-center justify-between gap-3 mb-1">
-          <div>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--wt-text)" }}>หมวดหมู่</h2>
-            <p style={{ fontSize: "0.78rem", color: "var(--wt-muted)" }}>จัดการหมวดหมู่ที่ใช้ตอนบันทึกงานรายวัน</p>
-          </div>
-          {!adding && (
-            <button onClick={() => { setAdding(true); setEditingId(null); }}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl shrink-0"
-              style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#fff", fontSize: "0.82rem", fontWeight: 800, border: "none", boxShadow: "0 4px 14px rgba(124,58,237,0.3)" }}>
-              <Plus size={15} /> เพิ่มหมวดหมู่
-            </button>
-          )}
-        </div>
+    <SettingsCard id="set-categories" icon={Tag} title="หมวดหมู่" subtitle="จัดการหมวดหมู่ที่ใช้ตอนบันทึกงานรายวัน"
+      action={!adding && (
+        <button type="button" onClick={() => { setAdding(true); setEditingId(null); }} className="wt-btn wt-btn--primary shrink-0">
+          <Plus size={16} aria-hidden /> เพิ่มหมวดหมู่
+        </button>
+      )}>
+      <div className="space-y-2">
+        {adding && (
+          <CategoryForm
+            onSave={data => { addCategory(data); setAdding(false); }}
+            onCancel={() => setAdding(false)} />
+        )}
 
-        <div className="space-y-2 mt-4">
-          {adding && (
-            <CategoryForm
-              onSave={data => { addCategory(data); setAdding(false); }}
-              onCancel={() => setAdding(false)} />
-          )}
+        {categories.length === 0 && !adding && (
+          <EmptyState emoji="🏷️" text="ยังไม่มีหมวดหมู่" hint="กด “เพิ่มหมวดหมู่” เพื่อเริ่ม" />
+        )}
 
-          {categories.length === 0 && !adding && (
-            <div className="text-center py-10" style={{ color: "var(--wt-muted)" }}>
-              <p style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--wt-text)" }}>ยังไม่มีหมวดหมู่</p>
-              <p style={{ fontSize: "0.8rem", marginTop: 2 }}>กด “เพิ่มหมวดหมู่” เพื่อเริ่ม</p>
-            </div>
-          )}
-
+        <ul className="space-y-2">
           {categories.map(cat => (
             editingId === cat.id ? (
-              <CategoryForm key={cat.id} initial={cat}
-                onSave={data => { updateCategory(cat.id, data); setEditingId(null); }}
-                onCancel={() => setEditingId(null)} />
+              <li key={cat.id}>
+                <CategoryForm initial={cat}
+                  onSave={data => { updateCategory(cat.id, data); setEditingId(null); }}
+                  onCancel={() => setEditingId(null)} />
+              </li>
             ) : (
-              <div key={cat.id} className="group flex items-center gap-3 rounded-2xl p-3"
-                style={{ border: "1px solid var(--wt-border)", background: "var(--wt-card)", opacity: cat.isActive ? 1 : 0.55 }}>
-                <span className="inline-flex items-center justify-center rounded-xl shrink-0"
-                  style={{ width: 38, height: 38, fontSize: "1.15rem", background: cat.color + "22", filter: cat.isActive ? "none" : "grayscale(1)" }}>{cat.emoji}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="truncate flex items-center gap-2" style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--wt-text)" }}>
-                    {cat.name}
-                    {!cat.isActive && <span className="rounded-full px-2 py-0.5 shrink-0" style={{ fontSize: "0.64rem", fontWeight: 800, background: "var(--wt-soft2)", color: "var(--wt-muted)" }}>ปิดใช้งาน</span>}
+              <ListRow key={cat.id} dim={!cat.isActive} actions={<>
+                <Switch checked={cat.isActive} label={`เปิดใช้งานหมวดหมู่ ${cat.name}`}
+                  onChange={on => updateCategory(cat.id, { name: cat.name, emoji: cat.emoji, color: cat.color, isActive: on })} />
+                <button type="button" onClick={() => { setEditingId(cat.id); setAdding(false); }} aria-label={`แก้ไข ${cat.name}`} className="wt-icon-btn wt-icon-btn--sm">
+                  <Pencil size={16} aria-hidden />
+                </button>
+                <button type="button" onClick={() => removeCategory(cat.id)} aria-label={`ลบ ${cat.name}`} className="wt-icon-btn wt-icon-btn--sm wt-icon-btn--danger">
+                  <Trash2 size={16} aria-hidden />
+                </button>
+              </>}>
+                <span aria-hidden className="wt-icon-tile" style={{ background: "var(--wt-card)", fontSize: "1.15rem", filter: cat.isActive ? "none" : "grayscale(1)" }}>{cat.emoji}</span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 min-w-0" style={{ fontSize: "var(--wt-text-base)", fontWeight: 700, color: "var(--wt-text)" }}>
+                    <span className="truncate" title={cat.name}>{cat.name}</span>
+                    {!cat.isActive && <InactiveTag />}
                   </p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="inline-block rounded-full" style={{ width: 10, height: 10, background: cat.color }} />
-                    <span style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>{cat.color} · ใช้ใน {usageOf(cat.name)} รายการ</span>
-                  </div>
+                  <p className="flex items-center gap-1.5" style={{ fontSize: "var(--wt-text-xs)", color: "var(--wt-muted)", marginTop: 2 }}>
+                    <span className="wt-dot" style={{ background: cat.color }} />
+                    <span>{cat.color} · ใช้ใน {usageOf(cat.name)} รายการ</span>
+                  </p>
                 </div>
-                <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                  <button onClick={() => updateCategory(cat.id, { name: cat.name, emoji: cat.emoji, color: cat.color, isActive: !cat.isActive })}
-                    aria-label={cat.isActive ? `ปิดใช้งาน ${cat.name}` : `เปิดใช้งาน ${cat.name}`} title={cat.isActive ? "ปิดใช้งาน" : "เปิดใช้งาน"}
-                    className="p-2 rounded-xl transition-colors" style={{ color: cat.isActive ? "#7c3aed" : "var(--wt-muted)" }}
-                    onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                    onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                    {cat.isActive ? <ToggleRight size={17} /> : <ToggleLeft size={17} />}
-                  </button>
-                  <button onClick={() => { setEditingId(cat.id); setAdding(false); }} aria-label={`แก้ไข ${cat.name}`}
-                    className="p-2 rounded-xl transition-colors" style={{ color: "var(--wt-muted)" }}
-                    onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                    onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                    <Pencil size={15} />
-                  </button>
-                  <button onClick={() => removeCategory(cat.id)} aria-label={`ลบ ${cat.name}`}
-                    className="p-2 rounded-xl transition-colors" style={{ color: "#f43f5e" }}
-                    onMouseEnter={e => (e.currentTarget.style.background = "rgba(244,63,94,0.1)")}
-                    onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
+              </ListRow>
             )
           ))}
-        </div>
-
-        <p className="mt-4" style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>
-          <X size={11} className="inline" style={{ verticalAlign: "-1px" }} /> การลบหมวดหมู่ไม่ลบรายการบันทึกที่ใช้หมวดนั้น (รายการเดิมยังเก็บชื่อหมวดไว้) และกดเลิกทำได้
-        </p>
+        </ul>
       </div>
-    </div>
+
+      <p className="flex items-start gap-1.5 mt-4" style={{ fontSize: "var(--wt-text-xs)", color: "var(--wt-muted)" }}>
+        <Info size={14} aria-hidden className="shrink-0" style={{ marginTop: 1 }} />
+        การลบหมวดหมู่ไม่ลบรายการบันทึกที่ใช้หมวดนั้น (รายการเดิมยังเก็บชื่อหมวดไว้) และกดเลิกทำได้
+      </p>
+    </SettingsCard>
   );
 }

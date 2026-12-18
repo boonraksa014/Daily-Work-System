@@ -22,6 +22,7 @@ import { makeId } from "@/lib/id";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
+import { CloudOff, Hourglass, RotateCw } from "lucide-react";
 import { INITIAL_CATEGORIES, INITIAL_SETTINGS } from "@/data/seed";
 import { makeSampleData } from "@/data/sample";
 
@@ -160,15 +161,15 @@ function LoadingScreen() {
   }, []);
   return (
     <div className="flex flex-col items-center justify-center gap-5 px-6 text-center" role="status" aria-label="กำลังโหลด"
-      style={{ height: "100vh", background: "var(--wt-page)", fontFamily: "Nunito, 'Nunito Sans', system-ui, sans-serif" }}>
+      style={{ height: "100vh", background: "var(--wt-page)", fontFamily: "var(--wt-font)" }}>
       <Logo iconSize={44} />
       <div className="flex items-center gap-2.5">
-        <span style={{ width: 18, height: 18, borderRadius: "50%", border: "2.5px solid var(--wt-border)", borderTopColor: "#7c3aed", display: "inline-block", animation: "wt-spin 0.7s linear infinite" }} />
-        <span style={{ fontSize: "0.85rem", color: "var(--wt-muted)", fontWeight: 600 }}>กำลังโหลดข้อมูล…</span>
+        <span style={{ width: 18, height: 18, borderRadius: "50%", border: "2.5px solid var(--wt-border)", borderTopColor: "var(--wt-brand)", display: "inline-block", animation: "wt-spin 0.7s linear infinite" }} />
+        <span style={{ fontSize: "var(--wt-text-base)", color: "var(--wt-muted)", fontWeight: 600 }}>กำลังโหลดข้อมูล…</span>
       </div>
       {slow && (
-        <p style={{ fontSize: "0.8rem", color: "var(--wt-muted)", maxWidth: 320, lineHeight: 1.6 }}>
-          ⏳ เซิร์ฟเวอร์กำลังตื่นจากโหมดประหยัดพลังงาน อาจใช้เวลาสักครู่ (~1 นาที) ในการเปิดครั้งแรก — รออีกนิดนะครับ
+        <p style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)", maxWidth: 320, lineHeight: 1.6 }}>
+          <Hourglass size={14} aria-hidden className="inline-block mr-1.5" style={{ verticalAlign: "-2px" }} />เซิร์ฟเวอร์กำลังตื่นจากโหมดประหยัดพลังงาน อาจใช้เวลาสักครู่ (~1 นาที) ในการเปิดครั้งแรก — รออีกนิดนะครับ
         </p>
       )}
     </div>
@@ -228,16 +229,16 @@ type SyncState = "idle" | "saving" | "saved" | "error";
 function SyncIndicator({ state }: { state: SyncState }) {
   if (state === "idle") return null;
   const cfg = {
-    saving: { text: "กำลังบันทึก…", bg: "var(--wt-text)", color: "var(--wt-card)", dot: "#a855f7" },
-    saved: { text: "บันทึกแล้ว", bg: "var(--wt-text)", color: "var(--wt-card)", dot: "#34d399" },
-    error: { text: "บันทึกไม่สำเร็จ — กำลังลองใหม่", bg: "#9f1239", color: "#fff", dot: "#fda4af" },
+    saving: { text: "กำลังบันทึก…", bg: "var(--wt-text)", color: "var(--wt-card)", dot: "var(--wt-prog)" },
+    saved: { text: "บันทึกแล้ว", bg: "var(--wt-text)", color: "var(--wt-card)", dot: "var(--wt-done)" },
+    error: { text: "บันทึกไม่สำเร็จ — กำลังลองใหม่", bg: "var(--wt-danger-strong)", color: "#fff", dot: "rgba(255,255,255,0.75)" },
   }[state];
   return (
     <div role="status" aria-live="polite"
-      className="fixed right-4 bottom-4 flex items-center gap-2 px-3 py-2 rounded-xl"
-      style={{ zIndex: 70, background: cfg.bg, boxShadow: "0 8px 24px rgba(0,0,0,0.22)" }}>
+      className="fixed right-4 bottom-4 flex items-center gap-2 px-3 py-2"
+      style={{ zIndex: 70, background: cfg.bg, borderRadius: "var(--wt-r-md)", boxShadow: "var(--wt-shadow-pop)" }}>
       <span className="inline-block rounded-full" style={{ width: 8, height: 8, background: cfg.dot, animation: state === "saving" ? "wt-pulse 1s ease-in-out infinite" : "none" }} />
-      <span style={{ fontSize: "0.78rem", fontWeight: 700, color: cfg.color }}>{cfg.text}</span>
+      <span style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700, color: cfg.color }}>{cfg.text}</span>
     </div>
   );
 }
@@ -540,17 +541,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   if (loadError) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "var(--wt-page)", fontFamily: "Nunito, 'Nunito Sans', system-ui, sans-serif" }}>
-        <div className="w-full max-w-sm bg-white rounded-2xl p-6 text-center" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 12px 40px rgba(124,58,237,0.12)" }}>
-          <p style={{ fontSize: "1.6rem" }}>⚠️</p>
-          <p className="mt-2" style={{ fontSize: "0.98rem", fontWeight: 800, color: "var(--wt-text)" }}>โหลดข้อมูลไม่สำเร็จ</p>
-          <p className="mt-1" style={{ fontSize: "0.82rem", color: "var(--wt-muted)" }}>
+      <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "var(--wt-page)", fontFamily: "var(--wt-font)" }}>
+        <div role="alert" className="wt-card w-full max-w-sm text-center" style={{ padding: "1.75rem 1.5rem", boxShadow: "var(--wt-shadow-pop)" }}>
+          <span className="wt-dialog-icon wt-dialog-icon--danger" style={{ width: 48, height: 48 }}>
+            <CloudOff size={24} aria-hidden />
+          </span>
+          <p className="mt-3" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-text)" }}>โหลดข้อมูลไม่สำเร็จ</p>
+          <p className="mt-1" style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)", lineHeight: 1.6 }}>
             เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบว่าเปิด backend อยู่และอินเทอร์เน็ตปกติ แล้วลองใหม่
           </p>
-          <button onClick={() => { setLoadError(false); setLoadNonce(n => n + 1); }}
-            className="mt-4 px-5 py-2.5 rounded-xl"
-            style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#fff", fontSize: "0.88rem", fontWeight: 800, border: "none" }}>
-            ลองใหม่
+          <button onClick={() => { setLoadError(false); setLoadNonce(n => n + 1); }} className="wt-btn wt-btn--primary mt-5">
+            <RotateCw size={16} aria-hidden /> ลองใหม่
           </button>
         </div>
       </div>
@@ -567,12 +568,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       <SyncIndicator state={syncState} />
       {toast && (
         <div role="status" aria-live="polite"
-          className="fixed left-1/2 bottom-6 flex items-center gap-3 px-4 py-2.5 rounded-2xl"
-          style={{ zIndex: 80, transform: "translateX(-50%)", background: "var(--wt-text)", boxShadow: "0 10px 30px rgba(0,0,0,0.28)" }}>
-          <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--wt-card)" }}>{toast.message}</span>
-          <button onClick={toast.onUndo}
-            className="px-2.5 py-1 rounded-lg transition-opacity hover:opacity-90"
-            style={{ fontSize: "0.8rem", fontWeight: 800, color: "#fff", background: "#7c3aed" }}>
+          className="fixed left-1/2 bottom-6 flex items-center gap-3 py-2 pl-4 pr-2"
+          style={{ zIndex: 80, transform: "translateX(-50%)", background: "var(--wt-text)", borderRadius: "var(--wt-r-lg)", boxShadow: "var(--wt-shadow-pop)" }}>
+          <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 700, color: "var(--wt-card)" }}>{toast.message}</span>
+          <button onClick={toast.onUndo} className="wt-btn wt-btn--sm wt-btn--primary" style={{ boxShadow: "none" }}>
             เลิกทำ
           </button>
         </div>

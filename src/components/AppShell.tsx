@@ -5,37 +5,40 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
-  LayoutDashboard, Kanban, BookOpen, BarChart3, Layers,
-  Sun, Moon, Menu, X, Settings, ChevronDown, User, LogOut
+  LayoutDashboard, Kanban, NotebookPen, BarChart3, Layers,
+  Sun, Moon, Menu, X, Settings, ChevronDown, User, LogOut,
+  SlidersHorizontal, Tag, Bookmark, FolderOpen, Database, Users, CalendarDays, CircleCheck,
+  type LucideIcon,
 } from "lucide-react";
 import { useData } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 
 // ── เมนูหลักด้านซ้าย ──
-// อยากเพิ่ม/แก้/ลบเมนู: แก้ที่ array นี้ (href = ที่อยู่หน้า, label = ข้อความ, emoji/icon = ไอคอน)
+// อยากเพิ่ม/แก้/ลบเมนู: แก้ที่ array นี้ (href = ที่อยู่หน้า, label = ข้อความ, icon = ไอคอนจาก lucide-react)
 // ถ้าเพิ่มเมนูใหม่ ต้องสร้างหน้าใน src/app/<ชื่อ>/page.tsx ให้ตรงกับ href ด้วย
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "ภาพรวม",       emoji: "🏠", icon: <LayoutDashboard size={17} />, gradient: "linear-gradient(135deg, #7c3aed, #a855f7)" },
-  { href: "/kanban",    label: "Kanban",        emoji: "📋", icon: <Kanban size={17} />,           gradient: "linear-gradient(135deg, #0369a1, #38bdf8)" },
-  { href: "/log",       label: "บันทึกรายวัน", emoji: "✍️", icon: <BookOpen size={17} />,         gradient: "linear-gradient(135deg, #059669, #34d399)" },
-  { href: "/reports",   label: "รายงาน",        emoji: "📊", icon: <BarChart3 size={17} />,        gradient: "linear-gradient(135deg, #d97706, #fbbf24)" },
-  { href: "/project-tasks", label: "งานตามโปรเจกต์", emoji: "🗂️", icon: <Layers size={17} />,      gradient: "linear-gradient(135deg, #7c3aed, #ec4899)" },
+// สไตล์เมนูอยู่ที่ .wt-nav-item ใน src/styles/theme.css (ดู design-system/taskflow/MASTER.md)
+type NavItem = { href: string; label: string; icon: LucideIcon };
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard",     label: "ภาพรวม",         icon: LayoutDashboard },
+  { href: "/kanban",        label: "Kanban",          icon: Kanban },
+  { href: "/log",           label: "บันทึกรายวัน",   icon: NotebookPen },
+  { href: "/reports",       label: "รายงาน",          icon: BarChart3 },
+  { href: "/project-tasks", label: "งานตามโปรเจกต์", icon: Layers },
 ];
 
 // ── เมนูย่อยใต้ "ตั้งค่า" ── (ADMIN_SETTINGS_ITEM = เมนูที่เห็นเฉพาะแอดมิน)
-const SETTINGS_ITEMS = [
-  { href: "/settings/profile",    label: "โปรไฟล์",  emoji: "👤" },
-  { href: "/settings/general",    label: "ทั่วไป",   emoji: "🎛️" },
-  { href: "/settings/categories", label: "หมวดหมู่", emoji: "🏷️" },
-  { href: "/settings/tags",       label: "แท็ก",     emoji: "🔖" },
-  { href: "/settings/projects",   label: "โปรเจกต์", emoji: "📁" },
-  { href: "/settings/data",       label: "ข้อมูล",   emoji: "💾" },
+const SETTINGS_ITEMS: NavItem[] = [
+  { href: "/settings/profile",    label: "โปรไฟล์",  icon: User },
+  { href: "/settings/general",    label: "ทั่วไป",   icon: SlidersHorizontal },
+  { href: "/settings/categories", label: "หมวดหมู่", icon: Tag },
+  { href: "/settings/tags",       label: "แท็ก",     icon: Bookmark },
+  { href: "/settings/projects",   label: "โปรเจกต์", icon: FolderOpen },
+  { href: "/settings/data",       label: "ข้อมูล",   icon: Database },
 ];
 
-const ADMIN_SETTINGS_ITEM = { href: "/settings/users", label: "ผู้ใช้งาน", emoji: "👥" };
-
-const SETTINGS_GRADIENT = "linear-gradient(135deg, #475569, #94a3b8)";
+const ADMIN_SETTINGS_ITEM: NavItem = { href: "/settings/users", label: "ผู้ใช้งาน", icon: Users };
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -51,21 +54,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
   }, [menuOpen]);
 
   const isDark = resolvedTheme === "dark";
   const onSettings = pathname.startsWith("/settings");
   const settingsExpanded = settingsOpen || onSettings;
   const activeSettings = settingsItems.find(s => pathname.startsWith(s.href));
-  const currentNav = onSettings
-    ? { label: `ตั้งค่า · ${activeSettings?.label ?? ""}`, icon: <Settings size={17} />, gradient: SETTINGS_GRADIENT }
+  const currentNav: { label: string; icon: LucideIcon } = onSettings
+    ? { label: `ตั้งค่า · ${activeSettings?.label ?? ""}`, icon: Settings }
     : (NAV_ITEMS.find(n => n.href === pathname) ?? NAV_ITEMS[0]);
-  const doneTasks = tasks.filter(t => t.status === "done").length;
+  const CurrentIcon = currentNav.icon;
+  // ไม่นับงานที่ยกเลิก (กรองแค่ตอนแสดงผล) — ให้ตรงกับหน้าภาพรวม
+  const activeTasks = tasks.filter(t => !t.cancelledAt);
+  const doneTasks = activeTasks.filter(t => t.status === "done").length;
+  const donePct = activeTasks.length > 0 ? Math.round((doneTasks / activeTasks.length) * 100) : 0;
+  const initial = (settings.displayName.trim()[0] ?? "?").toUpperCase();
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "var(--wt-page)", fontFamily: "Nunito, 'Nunito Sans', system-ui, sans-serif" }}>
+    <div className="flex h-screen overflow-hidden" style={{ background: "var(--wt-page)", fontFamily: "var(--wt-font)" }}>
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-20 lg:hidden" style={{ background: "rgba(45,31,110,0.4)", backdropFilter: "blur(4px)" }}
@@ -75,84 +85,61 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Sidebar */}
       <aside
         className={`fixed lg:relative z-30 h-full flex flex-col transition-transform duration-300 shrink-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
-        style={{ width: 220, background: "var(--wt-card)", borderRight: "2px solid var(--wt-border)", boxShadow: "4px 0 24px rgba(124,58,237,0.08)" }}
+        style={{ width: 232, background: "var(--wt-card)", borderRight: "1px solid var(--wt-border)" }}
       >
         {/* Logo */}
-        <div className="px-5 pt-6 pb-5">
-          <div className="flex items-center justify-between">
-            <Logo iconSize={30} />
-            <button onClick={() => setSidebarOpen(false)} aria-label="ปิดเมนู" className="lg:hidden p-1.5 rounded-xl" style={{ color: "var(--wt-muted)" }}>
-              <X size={15} />
-            </button>
-          </div>
+        <div className="flex items-center justify-between px-5 pt-6 pb-5">
+          <Logo iconSize={30} />
+          <button onClick={() => setSidebarOpen(false)} aria-label="ปิดเมนู" className="wt-icon-btn lg:hidden">
+            <X size={18} />
+          </button>
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 min-h-0 overflow-y-auto px-3 space-y-1" style={{ scrollbarWidth: "thin", scrollbarColor: "var(--wt-border) transparent" }}>
-          {NAV_ITEMS.map(item => {
-            const active = item.href === pathname;
-            return (
-              <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all text-left"
-                style={{
-                  background: active ? item.gradient : "transparent",
-                  boxShadow: active ? "0 4px 12px rgba(124,58,237,0.25)" : "none",
-                }}
-                onMouseEnter={e => { if (!active) (e.currentTarget as HTMLElement).style.background = "var(--wt-soft2)"; }}
-                onMouseLeave={e => { if (!active) (e.currentTarget as HTMLElement).style.background = "transparent"; }}>
-                <span className="text-xl shrink-0">{item.emoji}</span>
-                <span style={{ fontSize: "0.85rem", fontWeight: active ? 800 : 600, color: active ? "white" : "var(--wt-text)" }}>
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
+        <nav aria-label="เมนูหลัก" className="flex-1 min-h-0 overflow-y-auto px-3 space-y-1" style={{ scrollbarWidth: "thin", scrollbarColor: "var(--wt-border) transparent" }}>
+          {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+            <Link key={href} href={href} onClick={() => setSidebarOpen(false)}
+              aria-current={href === pathname ? "page" : undefined} className="wt-nav-item">
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+            </Link>
+          ))}
 
           {/* Settings group */}
           <div className="pt-1">
-            <button onClick={() => setSettingsOpen(o => !o)} aria-expanded={settingsExpanded}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all text-left"
-              style={{ background: "transparent" }}
-              onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-              onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-              <span className="text-xl shrink-0">⚙️</span>
-              <span style={{ fontSize: "0.85rem", fontWeight: onSettings ? 800 : 600, color: "var(--wt-text)" }}>ตั้งค่า</span>
-              <ChevronDown size={15} className="ml-auto shrink-0" style={{ color: "var(--wt-muted)", transform: settingsExpanded ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
+            <button onClick={() => setSettingsOpen(o => !o)} aria-expanded={settingsExpanded} className="wt-nav-item"
+              style={onSettings ? { fontWeight: 800 } : undefined}>
+              <Settings size={18} aria-hidden="true" />
+              <span>ตั้งค่า</span>
+              <ChevronDown size={16} aria-hidden="true" className="ml-auto"
+                style={{ transform: settingsExpanded ? "rotate(180deg)" : "none", transition: "transform var(--wt-dur) var(--wt-ease)" }} />
             </button>
             {settingsExpanded && (
-              <div className="mt-1 space-y-1" style={{ paddingLeft: 14 }}>
-                {settingsItems.map(s => {
-                  const active = s.href === pathname;
-                  return (
-                    <Link key={s.href} href={s.href} onClick={() => setSidebarOpen(false)}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl transition-all text-left"
-                      style={{ background: active ? "var(--wt-soft2)" : "transparent" }}
-                      onMouseEnter={e => { if (!active) e.currentTarget.style.background = "var(--wt-soft2)"; }}
-                      onMouseLeave={e => { if (!active) e.currentTarget.style.background = "transparent"; }}>
-                      <span className="text-base shrink-0">{s.emoji}</span>
-                      <span style={{ fontSize: "0.82rem", fontWeight: active ? 800 : 600, color: active ? "#7c3aed" : "var(--wt-text)" }}>{s.label}</span>
-                    </Link>
-                  );
-                })}
+              <div className="mt-1 space-y-0.5" style={{ paddingLeft: 12 }}>
+                {settingsItems.map(({ href, label, icon: Icon }) => (
+                  <Link key={href} href={href} onClick={() => setSidebarOpen(false)}
+                    aria-current={href === pathname ? "page" : undefined} className="wt-nav-item wt-nav-item--sub">
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{label}</span>
+                  </Link>
+                ))}
               </div>
             )}
           </div>
         </nav>
 
-        {/* Bottom widget */}
+        {/* Progress summary */}
         <div className="px-4 pb-5 pt-3 shrink-0">
-          <div className="rounded-2xl p-4 overflow-hidden relative" style={{ background: "linear-gradient(135deg, var(--wt-soft2), var(--wt-border))", border: "1px solid var(--wt-border)" }}>
-            <div className="absolute" style={{ width: 80, height: 80, borderRadius: "50%", background: "rgba(124,58,237,0.10)", top: -20, right: -20 }} />
-            <p style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--wt-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>งานทั้งหมด</p>
-            <p style={{ fontSize: "2rem", fontWeight: 900, color: "var(--wt-text)", lineHeight: 1 }}>{tasks.length}</p>
-            <div className="flex items-center gap-2 mt-2">
-              <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "rgba(124,58,237,0.15)" }}>
-                <div className="h-full rounded-full transition-all"
-                  style={{ width: tasks.length > 0 ? `${(doneTasks / tasks.length) * 100}%` : "0%", background: "linear-gradient(90deg, #7c3aed, #34d399)" }} />
-              </div>
+          <div className="p-4" style={{ background: "var(--wt-soft2)", border: "1px solid var(--wt-border)", borderRadius: "var(--wt-r-lg)" }}>
+            <p style={{ fontSize: "var(--wt-text-xs)", fontWeight: 700, color: "var(--wt-muted)" }}>งานทั้งหมด</p>
+            <p style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, color: "var(--wt-text)", lineHeight: 1.15 }}>{activeTasks.length}</p>
+            <div className="h-1.5 rounded-full overflow-hidden mt-2.5" style={{ background: "var(--wt-border)" }}
+              role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={donePct} aria-label="สัดส่วนงานที่เสร็จแล้ว">
+              <div className="h-full rounded-full" style={{ width: `${donePct}%`, background: "var(--wt-done)", transition: "width var(--wt-dur-slow) var(--wt-ease)" }} />
             </div>
-            <p style={{ fontSize: "0.68rem", color: "var(--wt-muted)", fontWeight: 600, marginTop: 4 }}>
-              ✅ เสร็จแล้ว {doneTasks} งาน
+            <p className="flex items-center gap-1.5 mt-2" style={{ fontSize: "var(--wt-text-xs)", color: "var(--wt-muted)", fontWeight: 600 }}>
+              <CircleCheck size={13} aria-hidden="true" style={{ color: "var(--wt-done)" }} />
+              เสร็จแล้ว {doneTasks} งาน
             </p>
           </div>
         </div>
@@ -161,74 +148,61 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header */}
-        <header className="bg-white flex items-center gap-3 px-5 py-3.5 shrink-0"
-          style={{ borderBottom: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.06)" }}>
-          <button onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" className="lg:hidden p-2 rounded-xl transition"
-            style={{ color: "var(--wt-muted)" }}
-            onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-            onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-            <Menu size={18} />
+        <header className="flex items-center gap-3 px-4 lg:px-5 shrink-0"
+          style={{ minHeight: 64, background: "var(--wt-card)", borderBottom: "1px solid var(--wt-border)" }}>
+          <button onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" className="wt-icon-btn lg:hidden">
+            <Menu size={20} />
           </button>
 
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl" style={{ background: currentNav.gradient, boxShadow: "0 3px 10px rgba(124,58,237,0.25)" }}>
-              <div style={{ color: "white" }}>{currentNav.icon}</div>
-            </div>
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 900, color: "var(--wt-text)" }}>{currentNav.label}</h2>
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex items-center justify-center shrink-0"
+              style={{ width: 36, height: 36, borderRadius: "var(--wt-r-md)", background: "var(--wt-brand-soft)", color: "var(--wt-brand-ink)" }}>
+              <CurrentIcon size={18} aria-hidden="true" />
+            </span>
+            <h2 className="truncate" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-text)", lineHeight: 1.3 }}>{currentNav.label}</h2>
           </div>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2">
             <button onClick={() => setTheme(isDark ? "light" : "dark")}
-              aria-label={isDark ? "สลับเป็นโหมดสว่าง" : "สลับเป็นโหมดมืด"}
-              className="p-2 rounded-xl transition"
-              style={{ background: "var(--wt-soft2)", color: isDark ? "#fbbf24" : "#7c3aed" }}
-              onMouseEnter={e => (e.currentTarget.style.transform = "scale(1.08)")}
-              onMouseLeave={e => (e.currentTarget.style.transform = "scale(1)")}>
-              {isDark ? <Sun size={17} /> : <Moon size={17} />}
+              aria-label={isDark ? "สลับเป็นโหมดสว่าง" : "สลับเป็นโหมดมืด"} className="wt-icon-btn">
+              {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
-            <div className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl" style={{ background: "var(--wt-soft2)" }}>
-              <span style={{ fontSize: "0.82rem" }}>📅</span>
-              <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "#7c3aed" }}>
+            <div className="hidden sm:flex items-center gap-2 px-3"
+              style={{ height: 40, borderRadius: "var(--wt-r-md)", background: "var(--wt-soft2)", color: "var(--wt-brand-ink)" }}>
+              <CalendarDays size={16} aria-hidden="true" />
+              <span style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700 }}>
                 {new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
               </span>
             </div>
             <div className="relative" ref={menuRef}>
               <button onClick={() => setMenuOpen(o => !o)} aria-label="เมนูบัญชี" aria-haspopup="menu" aria-expanded={menuOpen}
-                className="w-8 h-8 rounded-xl flex items-center justify-center transition-transform"
-                style={{ background: settings.avatarColor }}
-                onMouseEnter={e => (e.currentTarget.style.transform = "scale(1.08)")}
-                onMouseLeave={e => (e.currentTarget.style.transform = "scale(1)")}>
-                <span style={{ fontSize: "0.82rem", fontWeight: 900, color: "white" }}>{(settings.displayName.trim()[0] ?? "?").toUpperCase()}</span>
+                className="flex items-center justify-center"
+                style={{ width: 40, height: 40, borderRadius: "var(--wt-r-md)", background: settings.avatarColor }}>
+                <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "white" }}>{initial}</span>
               </button>
 
               {menuOpen && (
-                <div role="menu" className="absolute right-0 mt-2 rounded-2xl overflow-hidden"
-                  style={{ width: 220, background: "var(--wt-card)", border: "2px solid var(--wt-border)", boxShadow: "0 14px 40px rgba(45,31,110,0.22)", zIndex: 40, animation: "wt-pop-in 0.14s cubic-bezier(0.22,1,0.36,1)" }}>
+                <div role="menu" className="wt-popover absolute right-0 mt-2 overflow-hidden" style={{ width: 232, zIndex: 40 }}>
                   <div className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: "1px solid var(--wt-border)" }}>
-                    <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: settings.avatarColor }}>
-                      <span style={{ fontSize: "0.9rem", fontWeight: 900, color: "white" }}>{(settings.displayName.trim()[0] ?? "?").toUpperCase()}</span>
+                    <span className="flex items-center justify-center shrink-0"
+                      style={{ width: 36, height: 36, borderRadius: "var(--wt-r-md)", background: settings.avatarColor }}>
+                      <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "white" }}>{initial}</span>
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate" style={{ fontSize: "0.85rem", fontWeight: 800, color: "var(--wt-text)" }}>{settings.displayName || "ผู้ใช้"}</p>
-                      <p className="truncate" style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>{user?.email ?? ""}</p>
+                      <p className="truncate" style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "var(--wt-text)" }}>{settings.displayName || "ผู้ใช้"}</p>
+                      <p className="truncate" style={{ fontSize: "var(--wt-text-xs)", color: "var(--wt-muted)" }}>{user?.email ?? ""}</p>
                     </div>
                   </div>
-                  <Link href="/settings/profile" role="menuitem" onClick={() => setMenuOpen(false)}
-                    className="w-full flex items-center gap-2.5 px-4 py-2.5 transition-colors"
-                    style={{ color: "var(--wt-text)" }}
-                    onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                    onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                    <User size={16} style={{ color: "var(--wt-muted)" }} />
-                    <span style={{ fontSize: "0.84rem", fontWeight: 700 }}>โปรไฟล์</span>
-                  </Link>
-                  <button role="menuitem" onClick={() => { setMenuOpen(false); signOut(); }}
-                    className="w-full flex items-center gap-2.5 px-4 py-2.5 transition-colors text-left"
-                    style={{ color: "#e11d48" }}
-                    onMouseEnter={e => (e.currentTarget.style.background = "rgba(225,29,72,0.08)")}
-                    onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                    <LogOut size={16} />
-                    <span style={{ fontSize: "0.84rem", fontWeight: 800 }}>ออกจากระบบ</span>
-                  </button>
+                  <div className="py-1">
+                    <Link href="/settings/profile" role="menuitem" onClick={() => setMenuOpen(false)} className="wt-menu-item">
+                      <User size={16} aria-hidden="true" style={{ color: "var(--wt-muted)" }} />
+                      โปรไฟล์
+                    </Link>
+                    <button role="menuitem" onClick={() => { setMenuOpen(false); signOut(); }} className="wt-menu-item wt-menu-item--danger">
+                      <LogOut size={16} aria-hidden="true" />
+                      ออกจากระบบ
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

@@ -1,13 +1,20 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { Plus, MoreHorizontal, Clock, Trash2, X, Sparkles, Pencil, Search, ChevronDown, Check, Ban, RotateCcw } from "lucide-react";
+// Kanban — สไตล์ตาม design-system/taskflow/MASTER.md (token --wt-*, คลาส .wt-*)
+
+import { useState, useEffect, useRef, type CSSProperties } from "react";
+import {
+  Plus, MoreHorizontal, Trash2, X, Sparkles, Pencil, Search, ChevronDown, Check, Ban, RotateCcw,
+  ListTodo, Clock, CircleCheck, Timer, CalendarDays, type LucideIcon,
+} from "lucide-react";
 import { makeId } from "../lib/id";
 import { DatePicker } from "./DatePicker";
 import { SingleSelect } from "./SingleSelect";
 import { Tooltip } from "./Tooltip";
 import { CancelDialog } from "./CancelDialog";
+import { HoursStepper } from "./HoursStepper";
 import { todayStr, toDateStr } from "../lib/date";
+import { fmtDateTH, fmtHours } from "../lib/format";
 import type { LogEntry } from "./DailyLog";
 import type { Project, Category } from "../types";
 
@@ -34,34 +41,23 @@ export interface Task {
 // คอลัมน์ "เสร็จสิ้น" แสดงเฉพาะงานที่เสร็จภายในกี่วันล่าสุด (นับจากวันที่เสร็จ)
 const DONE_VISIBLE_DAYS = 5;
 
-const PRIORITY_CONFIG: Record<Priority, { label: string; bg: string; text: string; dot: string }> = {
-  low:    { label: "ต่ำ",  bg: "#d1fae5", text: "#065f46", dot: "#34d399" },
-  medium: { label: "กลาง", bg: "#fef3c7", text: "#92400e", dot: "#fbbf24" },
-  high:   { label: "สูง",  bg: "#ffe4e6", text: "#9f1239", dot: "#fb7185" },
+// สีความสำคัญ: ป้ายใช้ .wt-badge--pri-* ส่วนจุดใช้ค่าด้านล่าง ("ต่ำ" เป็นเทา ไม่ใช้เขียว เพราะเขียว = เสร็จสิ้น)
+const PRIORITY_CONFIG: Record<Priority, { label: string; dot: string }> = {
+  low:    { label: "ต่ำ",  dot: "var(--wt-muted)" },
+  medium: { label: "กลาง", dot: "var(--wt-pending)" },
+  high:   { label: "สูง",  dot: "var(--wt-danger)" },
 };
 
-const COLUMN_CONFIG: Record<Status, { label: string; emoji: string; tint: string; ink: string; dot: string; line: string }> = {
-  todo:       { label: "รอดำเนินการ",    emoji: "📋", tint: "var(--wt-tint-blue)",   ink: "var(--wt-c-todo-ink)", dot: "#38bdf8", line: "var(--wt-c-todo-line)" },
-  inprogress: { label: "กำลังดำเนินการ", emoji: "⚡", tint: "var(--wt-tint-orange)", ink: "var(--wt-c-prog-ink)", dot: "#fb923c", line: "var(--wt-c-prog-line)" },
-  done:       { label: "เสร็จสิ้น",      emoji: "✅", tint: "var(--wt-tint-green)",  ink: "var(--wt-c-done-ink)", dot: "#34d399", line: "var(--wt-c-done-line)" },
+type Tone = "todo" | "prog" | "done";
+const COLUMN_CONFIG: Record<Status, { label: string; icon: LucideIcon; tone: Tone }> = {
+  todo:       { label: "รอดำเนินการ",    icon: ListTodo,    tone: "todo" },
+  inprogress: { label: "กำลังดำเนินการ", icon: Clock,       tone: "prog" },
+  done:       { label: "เสร็จสิ้น",      icon: CircleCheck, tone: "done" },
 };
+/** token สีสถานะ เช่น tok("todo", "ink") → var(--wt-todo-ink) */
+const tok = (tone: Tone, part?: "soft" | "ink" | "line") => `var(--wt-${tone}${part ? `-${part}` : ""})`;
 
 const STATUSES: Status[] = ["todo", "inprogress", "done"];
-
-const TAG_PALETTES = [
-  { bg: "#ede9fe", text: "#5b21b6" },
-  { bg: "#fce7f3", text: "#9d174d" },
-  { bg: "#e0f2fe", text: "#075985" },
-  { bg: "#fef3c7", text: "#92400e" },
-  { bg: "#d1fae5", text: "#065f46" },
-  { bg: "#ffe4e6", text: "#9f1239" },
-];
-
-function tagPalette(tag: string) {
-  let sum = 0;
-  for (let i = 0; i < tag.length; i++) sum += tag.charCodeAt(i);
-  return TAG_PALETTES[sum % TAG_PALETTES.length];
-}
 
 function isOverdue(task: Task) { return !!task.dueDate && task.dueDate < todayStr() && task.status !== "done"; }
 
@@ -69,18 +65,10 @@ function toggle<T>(arr: T[], v: T): T[] {
   return arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
 }
 
-const inputStyle: React.CSSProperties = {
-  border: "2px solid var(--wt-border)", background: "var(--wt-soft)",
-  color: "var(--wt-text)", fontFamily: "inherit",
-};
-const focusBorder = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => (e.target.style.borderColor = "#a78bfa");
-const blurBorder = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => (e.target.style.borderColor = "var(--wt-border)");
-const labelStyle: React.CSSProperties = { fontSize: "0.78rem", fontWeight: 700, color: "var(--wt-muted)", textTransform: "uppercase", letterSpacing: "0.05em" };
-
 type TaskDraft = Omit<Task, "id" | "createdAt">;
 
 /** เลือกแท็กได้หลายตัวจาก master (dropdown + checkbox) */
-function TagMultiSelect({ options, value, onChange }: { options: string[]; value: string[]; onChange: (next: string[]) => void }) {
+function TagMultiSelect({ id, options, value, onChange }: { id?: string; options: string[]; value: string[]; onChange: (next: string[]) => void }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -98,28 +86,25 @@ function TagMultiSelect({ options, value, onChange }: { options: string[]; value
   const shown = all.filter(t => !f || t.toLowerCase().includes(f)).sort();
 
   return (
-    <div className="relative mt-1" ref={ref}>
-      <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
-        className="w-full px-3 py-2.5 rounded-xl outline-none flex items-center justify-between gap-2 transition-colors"
-        style={{ ...inputStyle, fontSize: "0.85rem", borderColor: open ? "#a78bfa" : "var(--wt-border)" }}>
+    <div className="relative" ref={ref}>
+      <button id={id} type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} className="wt-input justify-between">
         <span style={{ color: value.length ? "var(--wt-text)" : "var(--wt-muted)", fontWeight: value.length ? 600 : 400 }}>
           {value.length ? `เลือกแล้ว ${value.length} แท็ก` : "เลือกแท็ก..."}
         </span>
-        <ChevronDown size={16} style={{ color: "var(--wt-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
+        <ChevronDown size={16} aria-hidden style={{ color: "var(--wt-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform var(--wt-dur) var(--wt-ease)", flexShrink: 0 }} />
       </button>
 
       {open && (
-        <div role="listbox" className="mt-1 rounded-xl overflow-hidden"
-          style={{ background: "var(--wt-soft)", border: "2px solid var(--wt-border)" }}>
+        <div className="mt-1.5 overflow-hidden" style={{ background: "var(--wt-card)", border: "1px solid var(--wt-border)", borderRadius: "var(--wt-r-md)" }}>
           {all.length > 6 && (
             <div className="p-2" style={{ borderBottom: "1px solid var(--wt-border)" }}>
-              <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="ค้นหาแท็ก..." autoFocus
-                className="w-full px-2.5 py-1.5 rounded-lg outline-none" style={{ ...inputStyle, fontSize: "0.82rem" }} />
+              <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="ค้นหาแท็ก..." aria-label="ค้นหาแท็ก" autoFocus
+                className="wt-input" style={{ minHeight: 34, fontSize: "var(--wt-text-sm)" }} />
             </div>
           )}
-          <div style={{ maxHeight: 200, overflowY: "auto" }}>
+          <div role="listbox" aria-multiselectable="true" aria-label="แท็ก" className="p-1" style={{ maxHeight: 200, overflowY: "auto" }}>
             {shown.length === 0 && (
-              <p className="px-3 py-3 text-center" style={{ fontSize: "0.8rem", color: "var(--wt-muted)" }}>
+              <p className="px-3 py-3 text-center" style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)" }}>
                 {all.length === 0 ? "ยังไม่มีแท็ก — เพิ่มที่ ตั้งค่า → แท็ก" : "ไม่พบแท็ก"}
               </p>
             )}
@@ -127,40 +112,15 @@ function TagMultiSelect({ options, value, onChange }: { options: string[]; value
               const checked = value.includes(t);
               return (
                 <button key={t} type="button" role="option" aria-selected={checked} onClick={() => onChange(toggle(value, t))}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors"
-                  style={{ background: checked ? "var(--wt-soft2)" : "transparent" }}
-                  onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                  onMouseLeave={e => (e.currentTarget.style.background = checked ? "var(--wt-soft2)" : "transparent")}>
-                  <span className="inline-flex items-center justify-center rounded shrink-0"
-                    style={{ width: 16, height: 16, border: `2px solid ${checked ? "#7c3aed" : "var(--wt-border)"}`, background: checked ? "#7c3aed" : "transparent" }}>
-                    {checked && <Check size={11} color="#fff" />}
-                  </span>
-                  <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--wt-text)" }}>{t}</span>
+                  className="wt-option" style={{ minHeight: 36 }}>
+                  <span className="wt-checkbox" data-checked={checked}>{checked && <Check size={12} strokeWidth={3} aria-hidden />}</span>
+                  <span className="truncate">{t}</span>
                 </button>
               );
             })}
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/** ตัวปรับชั่วโมงแบบ pill (− ค่า ชม. +) ใช้ร่วมกันในหลายที่ของ modal */
-function HoursStepper({ value, onChange }: { value: number; onChange: (next: number) => void }) {
-  const hover = (on: boolean) => (e: React.MouseEvent<HTMLButtonElement>) => (e.currentTarget.style.background = on ? "var(--wt-soft2)" : "transparent");
-  return (
-    <div className="inline-flex items-center gap-0.5 rounded-xl p-1 shrink-0" style={{ background: "var(--wt-card)", border: "1px solid var(--wt-border)" }}>
-      <button type="button" aria-label="ลดชั่วโมง" onClick={() => onChange(Math.max(0.5, value - 0.5))}
-        className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors" style={{ color: "#7c3aed", fontWeight: 800, fontSize: "1.2rem", lineHeight: 1 }}
-        onMouseEnter={hover(true)} onMouseLeave={hover(false)}>−</button>
-      <span className="flex items-baseline justify-center gap-1" style={{ minWidth: 58 }}>
-        <span style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--wt-text)" }}>{value}</span>
-        <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--wt-muted)" }}>ชม.</span>
-      </span>
-      <button type="button" aria-label="เพิ่มชั่วโมง" onClick={() => onChange(Math.min(12, value + 0.5))}
-        className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors" style={{ color: "#7c3aed", fontWeight: 800, fontSize: "1.2rem", lineHeight: 1 }}
-        onMouseEnter={hover(true)} onMouseLeave={hover(false)}>+</button>
     </div>
   );
 }
@@ -229,76 +189,63 @@ function TaskModal({ status, initial, availableTags, availableProjects, availabl
   }
 
   const col = COLUMN_CONFIG[status];
+  const ColIcon = col.icon;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(45,31,110,0.4)", backdropFilter: "blur(6px)" }} onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col" style={{ border: "1px solid var(--wt-border)", maxHeight: "90vh" }} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={isEdit ? "แก้ไขงาน" : "เพิ่มงานใหม่"}>
-        <div className="px-6 pt-5 pb-4 flex items-center justify-between shrink-0" style={{ background: col.tint, borderBottom: `1px solid ${col.line}` }}>
-          <div className="flex items-center gap-2">
-            <span style={{ fontSize: "1.1rem" }}>{col.emoji}</span>
-            <div>
-              <h3 style={{ fontSize: "0.98rem", fontWeight: 800, color: "var(--wt-text)" }}>{isEdit ? "แก้ไขงาน" : "เพิ่มงานใหม่"}</h3>
-              <p style={{ fontSize: "0.74rem", fontWeight: 600, color: col.ink }}>{isEdit ? "ใน" : "ลงใน"} “{col.label}”</p>
+    <div className="wt-scrim" style={{ zIndex: 50 }} onClick={onClose}>
+      <div className="wt-dialog flex flex-col overflow-hidden" style={{ maxWidth: "28rem", padding: 0, maxHeight: "90vh" }}
+        onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+        <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3 shrink-0" style={{ borderBottom: "1px solid var(--wt-border)" }}>
+          <div className="flex items-center gap-3 min-w-0">
+            <span className={`wt-icon-tile wt-icon-tile--${col.tone}`}><ColIcon size={18} aria-hidden /></span>
+            <div className="min-w-0">
+              <h3 id="task-modal-title" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-text)", lineHeight: 1.4 }}>{isEdit ? "แก้ไขงาน" : "เพิ่มงานใหม่"}</h3>
+              <p style={{ fontSize: "var(--wt-text-sm)", fontWeight: 600, color: tok(col.tone, "ink") }}>{isEdit ? "ใน" : "ลงใน"} “{col.label}”</p>
             </div>
           </div>
-          <button onClick={onClose} aria-label="ปิด" className="p-1.5 rounded-xl transition-colors" style={{ color: "var(--wt-muted)" }}
-            onMouseEnter={e => (e.currentTarget.style.background = "rgba(0,0,0,0.06)")}
-            onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-            <X size={16} />
+          <button type="button" onClick={onClose} aria-label="ปิด" className="wt-icon-btn -mr-2">
+            <X size={18} aria-hidden />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
           <div className="p-6 space-y-4 overflow-y-auto flex-1">
           <div>
-            <label htmlFor="task-title" style={labelStyle}>ชื่องาน *</label>
-            <input id="task-title" className="w-full mt-1 px-4 py-3 rounded-xl outline-none transition-colors"
-              style={{ ...inputStyle, fontSize: "0.92rem" }} onFocus={focusBorder} onBlur={blurBorder}
+            <label htmlFor="task-title" className="wt-label">ชื่องาน <span aria-hidden style={{ color: "var(--wt-danger-ink)" }}>*</span></label>
+            <input id="task-title" className="wt-input" style={{ minHeight: 44 }} aria-required="true"
               placeholder="เช่น ทำรายงานประจำเดือน..." value={title} onChange={e => setTitle(e.target.value)} autoFocus />
           </div>
 
           <div>
-            <label htmlFor="task-desc" style={labelStyle}>รายละเอียด</label>
-            <textarea id="task-desc" className="w-full mt-1 px-4 py-3 rounded-xl outline-none transition-colors resize-none"
-              style={{ ...inputStyle, fontSize: "0.87rem" }} onFocus={focusBorder} onBlur={blurBorder}
+            <label htmlFor="task-desc" className="wt-label">รายละเอียด</label>
+            <textarea id="task-desc" className="wt-input"
               placeholder="รายละเอียดเพิ่มเติม..." value={description} onChange={e => setDescription(e.target.value)} rows={2} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label style={labelStyle}>ความสำคัญ</label>
-              <div className="flex flex-col gap-1.5 mt-2">
-                {(["low", "medium", "high"] as Priority[]).map(p => {
-                  const cfg = PRIORITY_CONFIG[p];
-                  const active = priority === p;
-                  return (
-                    <button key={p} type="button" onClick={() => setPriority(p)} aria-pressed={active}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-xl transition-colors"
-                      style={{
-                        background: active ? cfg.bg : "transparent",
-                        border: `2px solid ${active ? cfg.dot : "var(--wt-border)"}`,
-                        color: active ? cfg.text : "var(--wt-muted)",
-                        fontSize: "0.82rem", fontWeight: active ? 700 : 500,
-                      }}>
-                      <span className="w-2 h-2 rounded-full" style={{ background: cfg.dot }} />
-                      {cfg.label}
-                    </button>
-                  );
-                })}
-              </div>
+          <div>
+            <span id="task-pri-label" className="wt-label">ความสำคัญ</span>
+            <div role="group" aria-labelledby="task-pri-label" className="flex gap-2">
+              {(["low", "medium", "high"] as Priority[]).map(p => {
+                const cfg = PRIORITY_CONFIG[p];
+                return (
+                  <button key={p} type="button" onClick={() => setPriority(p)} aria-pressed={priority === p}
+                    className="wt-chip flex-1 justify-center" style={{ minHeight: 36 }}>
+                    <span className="wt-dot" style={{ background: cfg.dot }} /> {cfg.label}
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <label style={labelStyle}>กำหนดส่ง</label>
-              <div className="mt-1">
-                <DatePicker value={dueDate} onChange={setDueDate} clearable placeholder="ไม่กำหนด" ariaLabel="กำหนดส่ง" />
-              </div>
-            </div>
+          </div>
+
+          <div>
+            <span className="wt-label">กำหนดส่ง</span>
+            <DatePicker value={dueDate} onChange={setDueDate} clearable placeholder="ไม่กำหนด" ariaLabel="กำหนดส่ง" />
           </div>
 
           {availableCategories.length > 0 && (
             <div>
-              <label style={labelStyle}>หมวดหมู่</label>
-              <SingleSelect ariaLabel="หมวดหมู่" value={categoryId} onChange={setCategoryId} style={{ marginTop: 4 }}
+              <span className="wt-label">หมวดหมู่</span>
+              <SingleSelect ariaLabel="หมวดหมู่" value={categoryId} onChange={setCategoryId}
                 options={[
                   { value: "", label: "— ไม่ระบุหมวดหมู่ —" },
                   ...pickableCategories.map(c => ({
@@ -313,14 +260,14 @@ function TaskModal({ status, initial, availableTags, availableProjects, availabl
 
           {availableProjects.length > 0 && (
             <div>
-              <label style={labelStyle}>โปรเจกต์</label>
-              <SingleSelect ariaLabel="โปรเจกต์" value={projectId} onChange={setProjectId} style={{ marginTop: 4 }}
+              <span className="wt-label">โปรเจกต์</span>
+              <SingleSelect ariaLabel="โปรเจกต์" value={projectId} onChange={setProjectId}
                 options={[
                   { value: "", label: "— ไม่ระบุโปรเจกต์ —" },
                   ...pickableProjects.map(p => ({
                     value: p.id,
                     label: p.name + (!p.isActive ? " (ปิดใช้งาน)" : ""),
-                    icon: <span className="inline-block rounded-full" style={{ width: 11, height: 11, background: p.color }} />,
+                    icon: <span className="wt-dot" style={{ width: 10, height: 10, background: p.color }} />,
                     dim: !p.isActive,
                   })),
                 ]} />
@@ -328,73 +275,70 @@ function TaskModal({ status, initial, availableTags, availableProjects, availabl
           )}
 
           <div>
-            <label style={labelStyle}>แท็ก</label>
-            <TagMultiSelect options={availableTags} value={tags} onChange={setTags} />
+            <label htmlFor="task-tags" className="wt-label">แท็ก</label>
+            <TagMultiSelect id="task-tags" options={availableTags} value={tags} onChange={setTags} />
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {tags.map(t => {
-                  const pal = tagPalette(t);
-                  return (
-                    <span key={t} className="flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ background: pal.bg, color: pal.text, fontSize: "0.75rem", fontWeight: 700 }}>
-                      {t}
-                      <button type="button" aria-label={`ลบแท็ก ${t}`} onClick={() => setTags(tags.filter(x => x !== t))} className="hover:opacity-60"><X size={10} /></button>
-                    </span>
-                  );
-                })}
+                {tags.map(t => (
+                  <span key={t} className="wt-tag" style={{ paddingRight: 4 }}>
+                    #{t}
+                    <button type="button" aria-label={`ลบแท็ก ${t}`} onClick={() => setTags(tags.filter(x => x !== t))}
+                      className="wt-tag-x">
+                      <X size={12} aria-hidden />
+                    </button>
+                  </span>
+                ))}
               </div>
             )}
           </div>
 
           {/* ลงเวลาที่ทำวันนี้ — มีทั้งตอนเพิ่มงานใหม่และตอนแก้งาน */}
-          <div className="rounded-2xl p-3.5 transition-colors"
-            style={{ border: `2px solid ${alsoLog ? "#c4b5fd" : "var(--wt-border)"}`, background: alsoLog ? "rgba(124,58,237,0.05)" : "var(--wt-soft)" }}>
+          <div className="p-3.5 transition-colors"
+            style={{ border: `1px solid ${alsoLog ? "var(--wt-brand)" : "var(--wt-border)"}`, background: alsoLog ? "var(--wt-brand-soft)" : "var(--wt-soft)", borderRadius: "var(--wt-r-lg)" }}>
             <label className="flex items-center gap-3 cursor-pointer select-none">
               <input type="checkbox" checked={alsoLog} onChange={e => setAlsoLog(e.target.checked)} className="sr-only" />
-              <span className="inline-flex items-center justify-center rounded-lg shrink-0 transition-all"
-                style={{ width: 22, height: 22, border: `2px solid ${alsoLog ? "#7c3aed" : "var(--wt-border)"}`, background: alsoLog ? "#7c3aed" : "var(--wt-card)" }}>
-                {alsoLog && <Check size={14} color="#fff" strokeWidth={3} />}
+              <span className="wt-checkbox wt-checkbox--lg" data-checked={alsoLog}>
+                {alsoLog && <Check size={14} strokeWidth={3} aria-hidden />}
               </span>
-              <span className="flex items-center gap-1.5" style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--wt-text)" }}>
-                <span style={{ fontSize: "1rem" }}>⏱️</span> ลงเวลาที่ทำงานนี้วันนี้
+              <span className="flex items-center gap-1.5" style={{ fontSize: "var(--wt-text-base)", fontWeight: 700, color: "var(--wt-text)" }}>
+                <Timer size={16} aria-hidden style={{ color: "var(--wt-brand-ink)" }} /> ลงเวลาที่ทำงานนี้วันนี้
               </span>
             </label>
             {alsoLog && (
               <div className="flex items-center gap-3 mt-3.5 flex-wrap" style={{ marginLeft: 34 }}>
-                <HoursStepper value={logHours} onChange={setLogHours} />
-                <span style={{ fontSize: "0.74rem", color: "var(--wt-muted)" }}>จะไปอยู่ในบันทึกรายวันของวันนี้</span>
+                <HoursStepper value={logHours} onChange={setLogHours} label="ชั่วโมงที่ทำวันนี้" />
+                <span style={{ fontSize: "var(--wt-text-xs)", color: "var(--wt-muted)" }}>จะไปอยู่ในบันทึกรายวันของวันนี้</span>
               </div>
             )}
           </div>
 
           {/* แก้ชั่วโมงที่ลงให้งานนี้ก่อนหน้า — เฉพาะตอนแก้งาน และมีบันทึกที่ผูกไว้ */}
           {isEdit && taskLogs.length > 0 && (
-            <div className="rounded-xl p-3" style={{ border: "2px solid var(--wt-border)", background: "var(--wt-soft)" }}>
-              <p style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--wt-text)" }}>⏱️ เวลาที่ลงให้งานนี้</p>
+            <div className="p-3.5" style={{ border: "1px solid var(--wt-border)", background: "var(--wt-soft)", borderRadius: "var(--wt-r-lg)" }}>
+              <p className="flex items-center gap-1.5" style={{ fontSize: "var(--wt-text-base)", fontWeight: 700, color: "var(--wt-text)" }}>
+                <Timer size={16} aria-hidden style={{ color: "var(--wt-brand-ink)" }} /> เวลาที่ลงให้งานนี้
+              </p>
               <div className="mt-2 space-y-2">
                 {[...taskLogs].sort((a, b) => b.date.localeCompare(a.date)).map(l => {
                   const val = logEdits[l.id] ?? l.hours;
                   return (
                     <div key={l.id} className="flex items-center gap-3">
-                      <span style={{ fontSize: "0.78rem", color: "var(--wt-muted)", minWidth: 92 }}>{l.date}</span>
-                      <HoursStepper value={val} onChange={(next) => setLogEdits(prev => ({ ...prev, [l.id]: next }))} />
+                      <span style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)", minWidth: 92 }}>{fmtDateTH(l.date)}</span>
+                      <HoursStepper value={val} label={`ชั่วโมงของวันที่ ${fmtDateTH(l.date)}`} onChange={(next) => setLogEdits(prev => ({ ...prev, [l.id]: next }))} />
                     </div>
                   );
                 })}
               </div>
-              <p className="mt-2" style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>แก้แล้วกด “บันทึก” เพื่อยืนยัน</p>
+              <p className="mt-2" style={{ fontSize: "var(--wt-text-xs)", color: "var(--wt-muted)" }}>แก้แล้วกด “บันทึก” เพื่อยืนยัน</p>
             </div>
           )}
 
           </div>
-          <div className="flex gap-3 p-4 shrink-0" style={{ borderTop: "1px solid var(--wt-border)", background: "var(--wt-card)" }}>
-            <button type="button" onClick={onClose} className="flex-1 py-3 rounded-xl transition-colors"
-              style={{ border: "2px solid var(--wt-border)", color: "var(--wt-muted)", fontSize: "0.9rem", fontWeight: 700, background: "transparent" }}
-              onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-              onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
+          <div className="flex gap-3 px-6 py-4 shrink-0" style={{ borderTop: "1px solid var(--wt-border)", background: "var(--wt-card)" }}>
+            <button type="button" onClick={onClose} className="wt-btn wt-btn--outline flex-1" style={{ minHeight: 44 }}>
               ยกเลิก
             </button>
-            <button type="submit" disabled={!title.trim()} className="flex-1 py-3 rounded-xl transition-opacity"
-              style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#fff", fontSize: "0.9rem", fontWeight: 800, border: "none", boxShadow: "0 4px 14px rgba(124,58,237,0.35)", opacity: title.trim() ? 1 : 0.5, cursor: title.trim() ? "pointer" : "not-allowed" }}>
+            <button type="submit" disabled={!title.trim()} className="wt-btn wt-btn--primary flex-1" style={{ minHeight: 44 }}>
               {isEdit ? "บันทึก" : "เพิ่มงาน"}
             </button>
           </div>
@@ -418,102 +362,62 @@ interface TaskCardProps {
 function TaskCard({ task, loggedHours, project, category, onOpenMenu, onDragStart, onDragEnd, isDragging }: TaskCardProps) {
   const pri = PRIORITY_CONFIG[task.priority];
   const overdue = isOverdue(task);
+  const cancelled = !!task.cancelledAt;
 
   return (
     <div
       draggable
       onDragStart={() => onDragStart(task.id)}
       onDragEnd={onDragEnd}
-      className="group relative rounded-2xl cursor-grab active:cursor-grabbing"
-      style={{
-        background: "var(--wt-card)",
-        border: "1px solid var(--wt-border)",
-        boxShadow: "0 1px 3px rgba(76,29,149,0.07)",
-        opacity: isDragging ? 0.4 : (task.cancelledAt ? 0.6 : 1),
-        transition: "transform 0.18s cubic-bezier(0.22,1,0.36,1), box-shadow 0.18s ease",
-      }}
-      onMouseEnter={e => {
-        e.currentTarget.style.boxShadow = "0 10px 28px rgba(76,29,149,0.16)";
-        e.currentTarget.style.transform = "translateY(-2px)";
-      }}
-      onMouseLeave={e => {
-        e.currentTarget.style.boxShadow = "0 1px 3px rgba(76,29,149,0.07)";
-        e.currentTarget.style.transform = "translateY(0)";
-      }}
+      className="wt-kcard group relative cursor-grab active:cursor-grabbing"
+      style={{ opacity: isDragging ? 0.4 : (cancelled ? 0.6 : 1) }}
     >
       <div className="p-3.5">
-        <div className="flex items-start gap-2.5">
-          <span className="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0" style={{ background: pri.dot }} title={`ความสำคัญ: ${pri.label}`} />
-          <p className="flex-1 leading-snug" style={{ fontSize: "0.88rem", fontWeight: 700, color: task.cancelledAt ? "var(--wt-muted)" : "var(--wt-text)", textDecoration: task.cancelledAt ? "line-through" : "none" }}>{task.title}</p>
+        <div className="flex items-start gap-2">
+          <p className="flex-1 min-w-0" style={{ fontSize: "var(--wt-text-base)", fontWeight: 700, lineHeight: 1.45, overflowWrap: "anywhere", color: cancelled ? "var(--wt-muted)" : "var(--wt-text)", textDecoration: cancelled ? "line-through" : "none" }}>{task.title}</p>
           <button
             onClick={e => { e.stopPropagation(); onOpenMenu(task, e.currentTarget.getBoundingClientRect()); }}
-            aria-label="ตัวเลือกงาน" aria-haspopup="menu"
-            className="shrink-0 p-2 -m-1 rounded-lg transition-colors opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
-            style={{ color: "var(--wt-muted)" }}
-            onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-            onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-            <MoreHorizontal size={16} />
+            aria-label={`ตัวเลือกของงาน ${task.title}`} aria-haspopup="menu"
+            className="wt-icon-btn wt-icon-btn--sm shrink-0 -mr-1.5 -mt-1 opacity-60 group-hover:opacity-100 focus-visible:opacity-100">
+            <MoreHorizontal size={16} aria-hidden />
           </button>
         </div>
 
-        {task.cancelledAt && (
-          <div className="mt-1.5 ml-5">
+        {cancelled && (
+          <div className="mt-1.5">
             <Tooltip label={task.cancelReason ? `เหตุผล: ${task.cancelReason}` : "ไม่ได้ระบุเหตุผล"}>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full" style={{ background: "#fff1f2", color: "#e11d48", fontSize: "0.68rem", fontWeight: 800, cursor: "default" }}>
-                <Ban size={10} /> ยกเลิกแล้ว
+              <span className="wt-badge wt-badge--danger" style={{ cursor: "default" }} tabIndex={0}>
+                <Ban size={12} aria-hidden /> ยกเลิกแล้ว
               </span>
             </Tooltip>
           </div>
         )}
 
         {task.description && (
-          <p className="mt-1.5 ml-5 line-clamp-2" style={{ fontSize: "0.78rem", color: "var(--wt-muted)" }}>{task.description}</p>
+          <p className="mt-1.5 line-clamp-2" style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)", lineHeight: 1.5 }}>{task.description}</p>
         )}
 
-        {(category || project) && (
-          <div className="flex flex-wrap gap-1 mt-2 ml-5">
-            {category && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full"
-                style={{ background: category.color + "22", color: "var(--wt-text)", fontSize: "0.7rem", fontWeight: 700 }}>
-                {category.emoji} {category.name}
-              </span>
-            )}
-            {project && (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full"
-                style={{ background: project.color + "22", color: "var(--wt-text)", fontSize: "0.7rem", fontWeight: 700 }}>
-                <span className="inline-block rounded-full" style={{ width: 8, height: 8, background: project.color }} />
-                {project.name}
-              </span>
-            )}
+        {(category || project || task.tags.length > 0) && (
+          <div className="flex flex-wrap gap-1 mt-2.5">
+            {category && <span className="wt-tag"><span aria-hidden>{category.emoji}</span> {category.name}</span>}
+            {project && <span className="wt-tag"><span className="wt-dot" style={{ background: project.color }} /> {project.name}</span>}
+            {task.tags.map(t => <span key={t} className="wt-tag wt-tag--muted">#{t}</span>)}
           </div>
         )}
 
-        {task.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1 mt-2 ml-5">
-            {task.tags.map(t => {
-              const pal = tagPalette(t);
-              return (
-                <span key={t} className="px-2 py-0.5 rounded-full" style={{ background: pal.bg, color: pal.text, fontSize: "0.7rem", fontWeight: 700 }}>{t}</span>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between mt-3 ml-5">
-          <div className="flex items-center gap-1.5">
-            <span className="px-2.5 py-1 rounded-full" style={{ background: pri.bg, color: pri.text, fontSize: "0.72rem", fontWeight: 700 }}>
-              {pri.label}
-            </span>
+        <div className="flex items-center justify-between gap-2 mt-3">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={`wt-badge wt-badge--pri-${task.priority}`}><span className="sr-only">ความสำคัญ </span>{pri.label}</span>
             {loggedHours > 0 && (
-              <span className="flex items-center gap-1 px-2 py-1 rounded-full" style={{ background: "var(--wt-soft2)", color: "#7c3aed", fontSize: "0.7rem", fontWeight: 800 }} title="ชั่วโมงที่ลงให้งานนี้">
-                <Clock size={10} /> {loggedHours} ชม.
+              <span className="wt-badge" style={{ background: "var(--wt-brand-soft)", color: "var(--wt-brand-ink)" }} title="ชั่วโมงที่ลงให้งานนี้">
+                <Timer size={12} aria-hidden /> {fmtHours(loggedHours)} ชม.
               </span>
             )}
           </div>
           {task.dueDate && (
-            <span className="flex items-center gap-1" style={{ fontSize: "0.72rem", fontWeight: overdue ? 800 : 400, color: overdue ? "#e11d48" : "var(--wt-muted)" }}
-              title={overdue ? "เลยกำหนดแล้ว" : undefined}>
-              <Clock size={11} /> {task.dueDate}{overdue ? " · เลยกำหนด" : ""}
+            <span className="inline-flex items-center gap-1 shrink-0"
+              style={{ fontSize: "var(--wt-text-xs)", fontWeight: overdue ? 700 : 600, color: overdue ? "var(--wt-danger-ink)" : "var(--wt-muted)" }}>
+              <CalendarDays size={12} aria-hidden /><span className="sr-only">กำหนดส่ง</span> {fmtDateTH(task.dueDate)}{overdue ? " · เลยกำหนด" : ""}
             </span>
           )}
         </div>
@@ -640,7 +544,7 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
     && (showCancelled || !t.cancelledAt); // ซ่อนงานที่ยกเลิก เว้นแต่กดแสดง
   const cancelledCount = tasks.filter(t => t.cancelledAt).length;
 
-  const MENU_WIDTH = 176;
+  const MENU_WIDTH = 200;
   const menuLeft = menu ? Math.max(8, Math.min(menu.x - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8)) : 0;
   // จำนวนเมนู: แก้ไข + ย้าย(สูงสุด 2) + ยกเลิก/คืน + ลบ → ประเมินความสูงเพื่อพลิกขึ้นถ้าล่างไม่พอ
   const menuEstHeight = menu ? 44 * (3 + STATUSES.filter(s => s !== menu.task.status).length) + 16 : 0;
@@ -652,66 +556,48 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
       <div className="shrink-0 flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative" style={{ flex: "1 1 220px", maxWidth: 420 }}>
-            <Search size={15} className="absolute top-1/2 -translate-y-1/2 left-3" style={{ color: "var(--wt-muted)" }} />
+            <Search size={16} aria-hidden className="absolute top-1/2 -translate-y-1/2 left-3 pointer-events-none" style={{ color: "var(--wt-muted)" }} />
             <input
               value={query} onChange={e => setQuery(e.target.value)}
               placeholder="ค้นหางาน, รายละเอียด หรือแท็ก..."
               aria-label="ค้นหางาน"
-              className="w-full rounded-xl outline-none transition-colors"
-              style={{ ...inputStyle, fontSize: "0.85rem", padding: "0.6rem 2.2rem 0.6rem 2.2rem" }}
-              onFocus={focusBorder} onBlur={blurBorder} />
+              className="wt-input" style={{ paddingLeft: "2.25rem", paddingRight: "2.5rem" }} />
             {query && (
               <button onClick={() => setQuery("")} aria-label="ล้างคำค้นหา"
-                className="absolute top-1/2 -translate-y-1/2 right-2 p-1 rounded-lg transition-colors" style={{ color: "var(--wt-muted)" }}
-                onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                <X size={14} />
+                className="wt-icon-btn wt-icon-btn--sm absolute top-1/2 -translate-y-1/2 right-1">
+                <X size={14} aria-hidden />
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div role="group" aria-label="กรองตามความสำคัญ" className="flex items-center gap-1.5">
             {(["high", "medium", "low"] as Priority[]).map(p => {
               const cfg = PRIORITY_CONFIG[p];
-              const active = priFilter.includes(p);
               return (
-                <button key={p} onClick={() => setPriFilter(f => toggle(f, p))} aria-pressed={active}
-                  className="flex items-center gap-1.5 rounded-xl transition-colors"
-                  style={{ padding: "0.4rem 0.6rem", background: active ? cfg.bg : "var(--wt-card)", color: active ? cfg.text : "var(--wt-muted)", border: `1px solid ${active ? cfg.dot : "var(--wt-border)"}`, fontSize: "0.76rem", fontWeight: 700 }}>
-                  <span className="w-2 h-2 rounded-full" style={{ background: cfg.dot }} /> {cfg.label}
+                <button key={p} onClick={() => setPriFilter(f => toggle(f, p))} aria-pressed={priFilter.includes(p)} className="wt-chip">
+                  <span className="wt-dot" style={{ background: cfg.dot }} /> {cfg.label}
                 </button>
               );
             })}
           </div>
           {filterActive && (
             <button onClick={() => { setQuery(""); setPriFilter([]); setTagFilter([]); }}
-              className="rounded-xl transition-colors" style={{ padding: "0.4rem 0.7rem", fontSize: "0.76rem", fontWeight: 700, color: "#7c3aed", background: "var(--wt-soft2)" }}>
-              ล้างตัวกรอง
+              className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-brand-ink)", gap: "0.25rem" }}>
+              <X size={14} aria-hidden /> ล้างตัวกรอง
             </button>
           )}
           {cancelledCount > 0 && (
-            <button onClick={() => setShowCancelled(s => !s)} aria-pressed={showCancelled}
-              className="flex items-center gap-1.5 rounded-xl transition-colors ml-auto"
-              style={{ padding: "0.4rem 0.7rem", fontSize: "0.76rem", fontWeight: 700,
-                background: showCancelled ? "#fff1f2" : "var(--wt-card)",
-                color: showCancelled ? "#e11d48" : "var(--wt-muted)",
-                border: `1px solid ${showCancelled ? "#fecdd3" : "var(--wt-border)"}` }}>
-              <Ban size={13} /> {showCancelled ? "ซ่อนงานที่ยกเลิก" : `งานที่ยกเลิก (${cancelledCount})`}
+            <button onClick={() => setShowCancelled(s => !s)} aria-pressed={showCancelled} className="wt-chip ml-auto">
+              <Ban size={14} aria-hidden /> {showCancelled ? "ซ่อนงานที่ยกเลิก" : `งานที่ยกเลิก (${cancelledCount})`}
             </button>
           )}
         </div>
         {allTags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {allTags.map(tag => {
-              const active = tagFilter.includes(tag);
-              const pal = tagPalette(tag);
-              return (
-                <button key={tag} onClick={() => setTagFilter(f => toggle(f, tag))} aria-pressed={active}
-                  className="rounded-full transition-all"
-                  style={{ padding: "0.2rem 0.7rem", background: active ? pal.bg : "var(--wt-card)", color: active ? pal.text : "var(--wt-muted)", border: `1px solid ${active ? pal.text + "55" : "var(--wt-border)"}`, fontSize: "0.72rem", fontWeight: 700 }}>
-                  #{tag}
-                </button>
-              );
-            })}
+          <div role="group" aria-label="กรองตามแท็ก" className="flex flex-wrap items-center gap-1.5">
+            {allTags.map(tag => (
+              <button key={tag} onClick={() => setTagFilter(f => toggle(f, tag))} aria-pressed={tagFilter.includes(tag)} className="wt-chip">
+                #{tag}
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -720,6 +606,7 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
       <div className="flex gap-4 flex-1 min-h-0 overflow-x-auto pb-2">
         {STATUSES.map(colId => {
           const col = COLUMN_CONFIG[colId];
+          const ColIcon = col.icon;
           const colTasks = tasks.filter(t => inColumn(t, colId) && matches(t));
           const totalInCol = tasks.filter(t => inColumn(t, colId)).length;
           const isOver = dragOverCol === colId;
@@ -729,20 +616,22 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
               onDragOver={e => { e.preventDefault(); if (dragOverCol !== colId) setDragOverCol(colId); }}
               onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverCol(null); }}
               onDrop={() => handleDrop(colId)}>
-              <div
-                className="flex flex-col h-full rounded-2xl overflow-hidden transition-shadow"
+              <section aria-labelledby={`col-${colId}`}
+                className="flex flex-col h-full overflow-hidden transition-shadow"
                 style={{
-                  background: col.tint,
-                  border: `1px solid ${isOver ? col.dot : col.line}`,
-                  boxShadow: isOver ? `0 0 0 3px ${col.line}` : "none",
+                  background: tok(col.tone, "soft"),
+                  border: `1px solid ${isOver ? tok(col.tone) : tok(col.tone, "line")}`,
+                  boxShadow: isOver ? `0 0 0 3px ${tok(col.tone, "line")}` : "none",
+                  borderRadius: "var(--wt-r-lg)",
                 }}>
 
                 {/* Column header */}
-                <div className="px-4 py-3 flex items-center gap-2">
-                  <span style={{ fontSize: "0.95rem" }}>{col.emoji}</span>
-                  <span style={{ fontSize: "0.85rem", fontWeight: 800, color: col.ink }}>{col.label}</span>
+                <div className="px-4 py-3 flex items-center gap-2" style={{ color: tok(col.tone, "ink") }}>
+                  <ColIcon size={18} aria-hidden />
+                  <h2 id={`col-${colId}`} style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, lineHeight: 1.4 }}>{col.label}</h2>
                   <span className="ml-auto inline-flex items-center justify-center rounded-full"
-                    style={{ minWidth: 22, height: 22, padding: "0 7px", background: "var(--wt-card)", color: col.ink, fontSize: "0.72rem", fontWeight: 800 }}>
+                    aria-label={filterActive ? `แสดง ${colTasks.length} จาก ${totalInCol} งาน` : `${totalInCol} งาน`}
+                    style={{ minWidth: 24, height: 24, padding: "0 8px", background: "var(--wt-card)", fontSize: "var(--wt-text-xs)", fontWeight: 800 }}>
                     {filterActive ? `${colTasks.length}/${totalInCol}` : totalInCol}
                   </span>
                 </div>
@@ -751,9 +640,9 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
                 <div className="flex-1 overflow-y-auto px-3 space-y-2" style={{ scrollbarWidth: "none" }}>
                   {colTasks.length === 0 && (
                     <div className="flex flex-col items-center justify-center py-12 text-center" style={{ color: "var(--wt-muted)" }}>
-                      <Sparkles size={26} className="mb-2" style={{ opacity: 0.5 }} />
-                      <p style={{ fontSize: "0.8rem", fontWeight: 700 }}>{filterActive ? "ไม่พบงานที่ตรงกับตัวกรอง" : "ยังไม่มีงาน"}</p>
-                      <p style={{ fontSize: "0.72rem", opacity: 0.75, marginTop: 2 }}>{filterActive ? "ลองปรับตัวกรอง" : "กดปุ่มด้านล่างเพื่อเพิ่ม"}</p>
+                      <Sparkles size={24} aria-hidden className="mb-2" style={{ opacity: 0.6 }} />
+                      <p style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700 }}>{filterActive ? "ไม่พบงานที่ตรงกับตัวกรอง" : "ยังไม่มีงาน"}</p>
+                      <p style={{ fontSize: "var(--wt-text-xs)", marginTop: 2 }}>{filterActive ? "ลองปรับตัวกรอง" : "กดปุ่มด้านล่างเพื่อเพิ่ม"}</p>
                     </div>
                   )}
                   {colTasks.map(task => (
@@ -768,15 +657,12 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
 
                 {/* Add task */}
                 <div className="p-3">
-                  <button onClick={() => setAddingTo(colId)}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-xl transition-colors"
-                    style={{ padding: "0.7rem", background: "var(--wt-card)", color: col.ink, fontSize: "0.82rem", fontWeight: 700, border: `1px dashed ${col.line}` }}
-                    onMouseEnter={e => { e.currentTarget.style.borderColor = col.dot; e.currentTarget.style.borderStyle = "solid"; }}
-                    onMouseLeave={e => { e.currentTarget.style.borderColor = col.line; e.currentTarget.style.borderStyle = "dashed"; }}>
-                    <Plus size={15} /> เพิ่มงาน
+                  <button onClick={() => setAddingTo(colId)} aria-label={`เพิ่มงานใน ${col.label}`} className="wt-col-add"
+                    style={{ color: tok(col.tone, "ink"), "--wt-col-line": tok(col.tone, "line"), "--wt-col-solid": tok(col.tone) } as CSSProperties}>
+                    <Plus size={16} aria-hidden /> เพิ่มงาน
                   </button>
                 </div>
-              </div>
+              </section>
             </div>
           );
         })}
@@ -785,55 +671,33 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
       {/* Task actions menu — rendered at root with fixed position so it
           escapes the column's overflow clipping and any card hover-transform. */}
       {menu && (
-        <div role="menu" className="rounded-2xl py-1.5"
-          style={{
-            position: "fixed", top: menuUp ? undefined : menu.y + 6, bottom: menuUp ? window.innerHeight - menu.top + 6 : undefined, left: menuLeft, width: MENU_WIDTH, zIndex: 60,
-            background: "var(--wt-card)", border: "1px solid var(--wt-border)", boxShadow: "0 12px 32px rgba(76,29,149,0.22)",
-          }}>
-          <button role="menuitem" onClick={() => { setEditing(menu.task); setMenu(null); }}
-            className="flex items-center gap-2 w-full px-4 py-2.5 text-left transition-colors"
-            style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--wt-text)" }}
-            onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-            onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-            <Pencil size={13} /> แก้ไข
+        <div role="menu" aria-label={`ตัวเลือกของงาน ${menu.task.title}`} className="wt-popover py-1.5 overflow-hidden"
+          style={{ position: "fixed", top: menuUp ? undefined : menu.y + 6, bottom: menuUp ? window.innerHeight - menu.top + 6 : undefined, left: menuLeft, width: MENU_WIDTH, zIndex: 60 }}>
+          <button role="menuitem" onClick={() => { setEditing(menu.task); setMenu(null); }} className="wt-menu-item">
+            <Pencil size={16} aria-hidden style={{ color: "var(--wt-muted)" }} /> แก้ไข
           </button>
-          <div style={{ borderTop: "1px solid var(--wt-border)", margin: "4px 0" }} />
+          <div role="separator" style={{ borderTop: "1px solid var(--wt-border)", margin: "4px 0" }} />
           {STATUSES.filter(s => s !== menu.task.status).map(s => {
             const c = COLUMN_CONFIG[s];
+            const MoveIcon = c.icon;
             return (
-              <button key={s} role="menuitem" onClick={() => { moveTask(menu.task.id, s); setMenu(null); }}
-                className="flex items-center gap-2 w-full px-4 py-2.5 text-left transition-colors"
-                style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--wt-text)" }}
-                onMouseEnter={e => (e.currentTarget.style.background = c.tint)}
-                onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-                <span>{c.emoji}</span> ย้ายไป {c.label}
+              <button key={s} role="menuitem" onClick={() => { moveTask(menu.task.id, s); setMenu(null); }} className="wt-menu-item">
+                <MoveIcon size={16} aria-hidden style={{ color: tok(c.tone, "ink") }} /> ย้ายไป {c.label}
               </button>
             );
           })}
-          <div style={{ borderTop: "1px solid var(--wt-border)", margin: "4px 0" }} />
+          <div role="separator" style={{ borderTop: "1px solid var(--wt-border)", margin: "4px 0" }} />
           {menu.task.cancelledAt ? (
-            <button role="menuitem" onClick={() => { restoreTask(menu.task.id); setMenu(null); }}
-              className="flex items-center gap-2 w-full px-4 py-2.5 text-left transition-colors"
-              style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--wt-text)" }}
-              onMouseEnter={e => (e.currentTarget.style.background = "var(--wt-soft2)")}
-              onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-              <RotateCcw size={13} /> คืนสถานะงาน
+            <button role="menuitem" onClick={() => { restoreTask(menu.task.id); setMenu(null); }} className="wt-menu-item">
+              <RotateCcw size={16} aria-hidden style={{ color: "var(--wt-muted)" }} /> คืนสถานะงาน
             </button>
           ) : (
-            <button role="menuitem" onClick={() => { setCancelling(menu.task); setMenu(null); }}
-              className="flex items-center gap-2 w-full px-4 py-2.5 text-left transition-colors"
-              style={{ fontSize: "0.82rem", fontWeight: 600, color: "#d97706" }}
-              onMouseEnter={e => (e.currentTarget.style.background = "rgba(217,119,6,0.1)")}
-              onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-              <Ban size={13} /> ยกเลิกงาน
+            <button role="menuitem" onClick={() => { setCancelling(menu.task); setMenu(null); }} className="wt-menu-item">
+              <Ban size={16} aria-hidden style={{ color: "var(--wt-danger-ink)" }} /> ยกเลิกงาน
             </button>
           )}
-          <button role="menuitem" onClick={() => { deleteTask(menu.task.id); setMenu(null); }}
-            className="flex items-center gap-2 w-full px-4 py-2.5 text-left transition-colors"
-            style={{ fontSize: "0.82rem", fontWeight: 600, color: "#f43f5e" }}
-            onMouseEnter={e => (e.currentTarget.style.background = "rgba(244,63,94,0.1)")}
-            onMouseLeave={e => (e.currentTarget.style.background = "transparent")}>
-            <Trash2 size={13} /> ลบงาน
+          <button role="menuitem" onClick={() => { deleteTask(menu.task.id); setMenu(null); }} className="wt-menu-item wt-menu-item--danger">
+            <Trash2 size={16} aria-hidden /> ลบงาน
           </button>
         </div>
       )}

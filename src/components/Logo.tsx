@@ -17,7 +17,7 @@ export function Logo({ iconSize = 32, showText = true }: { iconSize?: number; sh
       {showText && (
         <span style={{ fontWeight: 900, fontSize: `${iconSize / 32}rem`, letterSpacing: "-0.015em", lineHeight: 1 }}>
           <span style={{ color: "var(--wt-text)" }}>Task</span>
-          <span style={{ color: "#ec4899" }}>Flow</span>
+          <span style={{ color: "var(--wt-wordmark-accent)" }}>Flow</span>
         </span>
       )}
     </div>

@@ -1,13 +1,21 @@
 "use client";
 
-import { useState } from "react";
+// หน้ารายงาน — สไตล์ตาม design-system/taskflow/MASTER.md
+// กราฟ: สีเดียว --wt-chart-mark, เส้นกริด/แกนบางสี --wt-border, ตัวหนังสือใช้สีตัวอักษรเสมอ (ไม่ใช้สีข้อมูล)
+// ทุกกราฟมีทางอ่านโดยไม่ต้องชี้เมาส์: แท่งรายวันมีโหมด "ตาราง", แท่งเรียงลำดับมีตัวเลขกำกับทุกแถว
+// ตัวเลขสรุป/กราฟไม่นับรายการและงานที่ยกเลิก (กรองตอนแสดงผลเท่านั้น) — ตารางรายการล่าสุดและไฟล์ Excel ยังแสดงพร้อมสถานะ "ยกเลิก"
+
+import { useState, type ReactNode } from "react";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, ResponsiveContainer } from "recharts";
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend
-} from "recharts";
-import { TrendingUp, Clock, CheckCircle2, Target, Award, Zap, Layers, Download } from "lucide-react";
+  Award, Ban, CalendarCheck, ChartColumn, CircleCheck, Clock, Download, Flame, FolderKanban, History, Hourglass,
+  Kanban, Link2, ListTodo, LoaderCircle, Table2, Tags, Timer, TrendingUp, type LucideIcon,
+} from "lucide-react";
 import { toDateStr, todayStr, offsetDate } from "../lib/date";
+import { fmtDateTH, fmtHours } from "@/lib/format";
 import { DatePicker } from "./DatePicker";
+import { Tooltip } from "./Tooltip";
+import { EmptyState, SectionHead } from "./Section";
 import type { LogEntry } from "./DailyLog";
 import type { Task } from "./KanbanBoard";
 import type { Category, Project } from "@/types";
@@ -19,31 +27,70 @@ interface ReportsProps {
   projects: Project[];
 }
 
-const STAT_CARDS = [
-  { key: "hours",      emoji: "⏱️", label: "ชั่วโมงงานทั้งหมด", unit: "ชม.",      accent: "#7c3aed", chip: "#ede9fe" },
-  { key: "completion", emoji: "✅", label: "อัตราความสำเร็จ",   unit: "%",        accent: "#059669", chip: "#d1fae5" },
-  { key: "avg",        emoji: "📈", label: "เฉลี่ยต่อวัน",      unit: "ชม./วัน", accent: "#d97706", chip: "#fef3c7" },
-  { key: "topcat",     emoji: "🏆", label: "หมวดหมู่หลัก",      unit: "",         accent: "#7c3aed", chip: "#ede9fe" },
+const PRESETS: [string, number][] = [["7 วัน", 7], ["30 วัน", 30], ["3 เดือน", 90]];
+
+const STATUS_ROWS: { key: Task["status"]; label: string; icon: LucideIcon; tone: "todo" | "prog" | "done" }[] = [
+  { key: "todo",       label: "รอดำเนินการ",    icon: ListTodo,    tone: "todo" },
+  { key: "inprogress", label: "กำลังดำเนินการ", icon: Clock,       tone: "prog" },
+  { key: "done",       label: "เสร็จสิ้น",       icon: CircleCheck, tone: "done" },
 ];
 
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: { value: number; name: string; color: string }[];
-  label?: string;
-  unitSuffix?: string;
+const TASK_STATUS_UI: Record<Task["status"], { icon: LucideIcon; ink: string; label: string }> = {
+  todo:       { icon: ListTodo,    ink: "var(--wt-todo-ink)", label: "รอดำเนินการ" },
+  inprogress: { icon: Clock,       ink: "var(--wt-prog-ink)", label: "กำลังดำเนินการ" },
+  done:       { icon: CircleCheck, ink: "var(--wt-done-ink)", label: "เสร็จสิ้น" },
+};
+const CANCELLED_UI = { icon: Ban, ink: "var(--wt-danger-ink)", label: "ยกเลิกแล้ว" };
+
+/** "ศ. 12 ธ.ค." — วันที่แบบมีวันในสัปดาห์ ใช้ในกล่องข้อมูลและตารางของกราฟ */
+function fmtDayTH(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  if (!y || !m || !d) return key;
+  return new Date(y, m - 1, d).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" });
 }
 
-function CustomTooltip({ active, payload, label, unitSuffix = "" }: CustomTooltipProps) {
+interface DayPoint { day: string; date: string; hours: number; done: number }
+
+/** กล่องข้อมูลตอนชี้กราฟ: ตัวเลขเด่น ชื่อชุดข้อมูลรอง (มีเส้นสีบอกชุดข้อมูล) */
+function DoneTip({ active, payload }: { active?: boolean; payload?: { value: number; payload: DayPoint }[] }) {
   if (!active || !payload?.length) return null;
+  const p = payload[0];
   return (
-    <div style={{ background: "var(--wt-card)", border: "2px solid var(--wt-border)", borderRadius: 14, padding: "10px 14px", boxShadow: "0 8px 24px rgba(124,58,237,0.15)" }}>
-      <p style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--wt-muted)", marginBottom: 4 }}>{label}</p>
-      {payload.map(p => (
-        <p key={p.name} style={{ fontSize: "0.88rem", fontWeight: 800, color: p.color }}>
-          {p.value} {unitSuffix}
-        </p>
-      ))}
+    <div style={{ background: "var(--wt-card)", border: "1px solid var(--wt-border)", borderRadius: "var(--wt-r-md)", boxShadow: "var(--wt-shadow-pop)", padding: "0.5rem 0.75rem" }}>
+      <p style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "var(--wt-text)" }}>{p.value} งาน</p>
+      <p className="flex items-center gap-1.5" style={{ fontSize: "var(--wt-text-xs)", fontWeight: 600, color: "var(--wt-muted)" }}>
+        <span aria-hidden style={{ width: 12, height: 2, borderRadius: 1, background: "var(--wt-chart-mark)" }} />
+        เสร็จ · {fmtDayTH(p.payload.date)}
+      </p>
     </div>
+  );
+}
+
+interface RankItem { key: string; label: string; value: number; marker?: ReactNode; meta?: string; muted?: boolean }
+
+/** แท่งเรียงลำดับ (ชั่วโมง): ชื่อซ้าย ตัวเลขเดียวขวา แท่งสีเดียวมุมโค้งเฉพาะปลาย */
+function RankList({ items }: { items: RankItem[] }) {
+  const max = Math.max(1, ...items.map(i => i.value));
+  return (
+    <ul className="space-y-3">
+      {items.map(it => (
+        <li key={it.key}>
+          <div className="flex items-center justify-between gap-3 mb-1.5" style={{ fontSize: "var(--wt-text-sm)" }}>
+            <span className="flex items-center gap-2 min-w-0">
+              {it.marker}
+              <span className="truncate" title={it.label} style={{ fontWeight: 700, color: it.muted ? "var(--wt-muted)" : "var(--wt-text)" }}>{it.label}</span>
+              {it.meta && <span className="shrink-0" style={{ fontWeight: 600, color: "var(--wt-muted)", whiteSpace: "nowrap" }}>{it.meta}</span>}
+            </span>
+            <span className="shrink-0 tabular-nums" style={{ fontWeight: 800, color: "var(--wt-text)", whiteSpace: "nowrap" }}>{fmtHours(it.value)} ชม.</span>
+          </div>
+          <div aria-hidden style={{ height: 8 }}>
+            {it.value > 0 && (
+              <div style={{ height: "100%", width: `${Math.max(1.5, (it.value / max) * 100)}%`, background: "var(--wt-chart-mark)", borderRadius: "0 4px 4px 0" }} />
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -52,31 +99,39 @@ export function Reports({ logEntries, tasks, categories, projects }: ReportsProp
   const [startDate, setStartDate] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return toDateStr(d); });
   const [endDate, setEndDate] = useState(() => todayStr());
   const [exporting, setExporting] = useState(false);
-  const catColor = (name: string) => categories.find(c => c.name === name)?.color ?? "#a78bfa";
+  const [doneView, setDoneView] = useState<"chart" | "table">("chart");
+  const catByName = (name: string) => categories.find(c => c.name === name);
 
-  // จัดให้ start <= end เสมอ แล้วกรองบันทึกรายวันให้อยู่ในช่วง (ใช้ขับทุกสถิติ/กราฟ/ตารางที่อิงวันที่)
+  // จัดให้ start <= end เสมอ แล้วกรองบันทึกรายวันให้อยู่ในช่วง
   const [rangeStart, rangeEnd] = startDate <= endDate ? [startDate, endDate] : [endDate, startDate];
   const dayCount = Math.max(1, Math.round((new Date(rangeEnd + "T00:00:00").getTime() - new Date(rangeStart + "T00:00:00").getTime()) / 86400000) + 1);
+  // rangeLogs = ทุกบันทึกในช่วง (รวมที่ยกเลิก) → ตารางรายการล่าสุด + Excel
   const rangeLogs = logEntries.filter(e => e.date >= rangeStart && e.date <= rangeEnd);
+  // ตัวเลขสรุป/กราฟไม่นับรายการและงานที่ยกเลิก (กรองตอนแสดงผล ไม่แตะข้อมูลใน db)
+  const rangeActive = rangeLogs.filter(e => !e.cancelledAt);
+  const activeTasks = tasks.filter(t => !t.cancelledAt);
+  const cancelledTaskCount = tasks.length - activeTasks.length;
   const manyDays = dayCount > 7;
 
   // Per-day series over the selected range (oldest -> newest)
-  const days = Array.from({ length: dayCount }, (_, i) => {
+  const days: DayPoint[] = Array.from({ length: dayCount }, (_, i) => {
     const dateStr = offsetDate(rangeStart, i);
     const dayName = new Date(dateStr + "T00:00:00").toLocaleDateString("th-TH", manyDays ? { day: "numeric", month: "short" } : { weekday: "short" });
-    const hours = rangeLogs.filter(e => e.date === dateStr).reduce((s, e) => s + e.hours, 0);
+    const hours = rangeActive.filter(e => e.date === dateStr).reduce((s, e) => s + e.hours, 0);
     // นับงาน Kanban ที่ "เสร็จ" ตามวันที่เสร็จจริง (completedAt) — งานเก่าที่ไม่มีให้ใช้ createdAt แทน
-    const done = tasks.filter(t => t.status === "done" && (t.completedAt ?? t.createdAt) === dateStr).length;
-    return { day: dayName, hours, done };
+    const done = activeTasks.filter(t => t.status === "done" && (t.completedAt ?? t.createdAt) === dateStr).length;
+    return { day: dayName, date: dateStr, hours, done };
   });
+  const totalDone = days.reduce((s, d) => s + d.done, 0);
+  const doneDays = days.filter(d => d.done > 0).reverse(); // ตารางแทนกราฟ: ใหม่สุดก่อน
 
   // Category breakdown
   const catMap: Record<string, number> = {};
-  rangeLogs.forEach(e => { catMap[e.category] = (catMap[e.category] || 0) + e.hours; });
+  rangeActive.forEach(e => { catMap[e.category] = (catMap[e.category] || 0) + e.hours; });
   const categoryData = Object.entries(catMap).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 
   // Streak: consecutive days with >=1 entry, ending today (or yesterday as grace)
-  const entryDates = new Set(logEntries.map(e => e.date));
+  const entryDates = new Set(logEntries.filter(e => !e.cancelledAt).map(e => e.date));
   let streak = 0;
   {
     const d = new Date();
@@ -85,24 +140,27 @@ export function Reports({ logEntries, tasks, categories, projects }: ReportsProp
   }
 
   // Stats (อิงช่วงที่เลือก)
-  const totalHours = rangeLogs.reduce((s, e) => s + e.hours, 0);
-  const doneEntries = rangeLogs.filter(e => e.done).length;
-  const completionRate = rangeLogs.length > 0 ? Math.round((doneEntries / rangeLogs.length) * 100) : 0;
+  const totalHours = rangeActive.reduce((s, e) => s + e.hours, 0);
+  const doneEntries = rangeActive.filter(e => e.done).length;
+  const completionRate = rangeActive.length > 0 ? Math.round((doneEntries / rangeActive.length) * 100) : 0;
   const avgHoursPerDay = (days.reduce((s, d) => s + d.hours, 0) / dayCount).toFixed(1);
-  const topCategory = categoryData[0]?.name ?? "-";
+  const topCat = categoryData[0] ? catByName(categoryData[0].name) : undefined;
+  const topCategory = categoryData[0] ? `${topCat?.emoji ? topCat.emoji + " " : ""}${categoryData[0].name}` : "-";
 
   // เวลาที่ใช้ต่องาน Kanban (จากบันทึกที่ผูก task ในช่วง) — Top 6
   const taskHourMap: Record<string, number> = {};
-  rangeLogs.forEach(e => { if (e.taskId) taskHourMap[e.taskId] = (taskHourMap[e.taskId] || 0) + e.hours; });
+  rangeActive.forEach(e => { if (e.taskId) taskHourMap[e.taskId] = (taskHourMap[e.taskId] || 0) + e.hours; });
   const taskTimeData = Object.entries(taskHourMap)
-    .map(([id, value]) => ({ id, title: tasks.find(t => t.id === id)?.title ?? "(งานที่ถูกลบ)", value }))
+    .map(([id, value]) => { const task = tasks.find(t => t.id === id); return { id, task, title: task?.title ?? "(งานที่ถูกลบ)", value }; })
     .sort((a, b) => b.value - a.value)
     .slice(0, 6);
-  const taskTimeMax = taskTimeData[0]?.value ?? 1;
 
-  const statValues: Record<string, string | number> = {
-    hours: totalHours, completion: completionRate, avg: avgHoursPerDay, topcat: topCategory,
-  };
+  const stats: { key: string; icon: LucideIcon; tile: string; label: string; value: string | number; unit: string }[] = [
+    { key: "hours",      icon: Timer,       tile: "wt-icon-tile",                 label: "ชั่วโมงงานทั้งหมด", value: fmtHours(totalHours), unit: "ชม." },
+    { key: "completion", icon: CircleCheck, tile: "wt-icon-tile wt-icon-tile--done", label: "อัตราความสำเร็จ", value: completionRate,      unit: "%" },
+    { key: "avg",        icon: TrendingUp,  tile: "wt-icon-tile",                 label: "เฉลี่ยต่อวัน",      value: avgHoursPerDay,      unit: "ชม./วัน" },
+    { key: "topcat",     icon: Award,       tile: "wt-icon-tile",                 label: "หมวดหมู่หลัก",      value: topCategory,         unit: "" },
+  ];
 
   // สรุปตามโปรเจกต์: ชั่วโมง (จากบันทึก) + จำนวนงาน/เสร็จ (จาก Kanban) รวม "ไม่ระบุ" เป็นถังเดียว
   const NONE = "__none__";
@@ -113,20 +171,19 @@ export function Reports({ logEntries, tasks, categories, projects }: ReportsProp
     if (!row) { row = { name, color, hours: 0, tasks: 0, done: 0 }; projAgg.set(id, row); }
     return row;
   };
-  for (const e of rangeLogs) {
+  for (const e of rangeActive) {
     const p = e.projectId ? projById.get(e.projectId) : undefined;
-    ensureProj(p?.id ?? NONE, p?.name ?? "ไม่ระบุโปรเจกต์", p?.color ?? "#94a3b8").hours += e.hours;
+    ensureProj(p?.id ?? NONE, p?.name ?? "ไม่ระบุโปรเจกต์", p?.color ?? "var(--wt-muted)").hours += e.hours;
   }
-  for (const t of tasks) {
+  for (const t of activeTasks) {
     const p = t.projectId ? projById.get(t.projectId) : undefined;
-    const row = ensureProj(p?.id ?? NONE, p?.name ?? "ไม่ระบุโปรเจกต์", p?.color ?? "#94a3b8");
+    const row = ensureProj(p?.id ?? NONE, p?.name ?? "ไม่ระบุโปรเจกต์", p?.color ?? "var(--wt-muted)");
     row.tasks += 1;
     if (t.status === "done") row.done += 1;
   }
   const projectStats = [...projAgg.values()]
     .filter(r => r.hours > 0 || r.tasks > 0)
     .sort((a, b) => b.hours - a.hours || b.tasks - a.tasks);
-  const projectHoursMax = Math.max(1, ...projectStats.map(r => r.hours));
 
   // Export รายงานเป็น Excel (.xlsx) แบบมีสไตล์ — โหลด exceljs เฉพาะตอนกด (code-split)
   async function exportExcel() {
@@ -239,290 +296,231 @@ export function Reports({ logEntries, tasks, categories, projects }: ReportsProp
   }
 
   const tickInterval = manyDays ? Math.floor(dayCount / 6) : 0;
+  const isPreset = (n: number) => endDate === todayStr() && startDate === offsetDate(todayStr(), -(n - 1));
+  const recent = [...rangeLogs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
 
   return (
     <div className="space-y-5">
-      {/* Date range filter + streak + export */}
+      {/* ตัวกรองช่วงวันที่ (คุมทุกส่วนด้านล่าง) + วันติดต่อกัน + export */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <DatePicker value={startDate} max={endDate} onChange={setStartDate} ariaLabel="วันที่เริ่ม" />
-          <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--wt-muted)" }}>ถึง</span>
+          <span style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700, color: "var(--wt-muted)" }}>ถึง</span>
           <DatePicker value={endDate} min={startDate} max={todayStr()} onChange={setEndDate} ariaLabel="วันที่สิ้นสุด" />
-          <div className="inline-flex rounded-xl overflow-hidden" style={{ border: "1px solid var(--wt-border)" }}>
-            {([["7 วัน", 7], ["30 วัน", 30], ["3 เดือน", 90]] as [string, number][]).map(([label, n]) => (
-              <button key={n} onClick={() => { setEndDate(todayStr()); setStartDate(offsetDate(todayStr(), -(n - 1))); }}
-                style={{ padding: "0.45rem 0.7rem", fontSize: "0.76rem", fontWeight: 800, background: "var(--wt-card)", color: "var(--wt-muted)" }}>
+          <div className="wt-segment" role="group" aria-label="เลือกช่วงเวลาด่วน">
+            {PRESETS.map(([label, n]) => (
+              <button key={n} type="button" aria-pressed={isPreset(n)}
+                onClick={() => { setEndDate(todayStr()); setStartDate(offsetDate(todayStr(), -(n - 1))); }}>
                 {label}
               </button>
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2 rounded-xl" style={{ padding: "0.45rem 0.8rem", background: "var(--wt-tint-orange)", border: "1px solid var(--wt-c-prog-line)" }}>
-            <span style={{ fontSize: "1rem" }}>🔥</span>
-            <span style={{ fontSize: "0.85rem", fontWeight: 800, color: "var(--wt-c-prog-ink)" }}>{streak} วันติด</span>
-          </div>
-          <button onClick={exportExcel} disabled={exporting}
-            className="flex items-center gap-1.5 rounded-xl transition-opacity"
-            style={{ padding: "0.5rem 0.9rem", background: "linear-gradient(135deg, #059669, #34d399)", color: "#fff", fontSize: "0.82rem", fontWeight: 800, border: "none", boxShadow: "0 4px 14px rgba(5,150,105,0.3)", opacity: exporting ? 0.6 : 1, cursor: exporting ? "wait" : "pointer" }}>
-            <Download size={15} /> {exporting ? "กำลังสร้าง…" : "Export Excel"}
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5" title="จำนวนวันที่บันทึกงานต่อเนื่องจนถึงวันนี้"
+            style={{ minHeight: 36, padding: "0 0.75rem", borderRadius: "var(--wt-r-full)", background: "var(--wt-brand-soft)", color: "var(--wt-brand-ink)", fontSize: "var(--wt-text-sm)", fontWeight: 800, whiteSpace: "nowrap" }}>
+            <Flame size={16} aria-hidden /> {streak} วันติด
+          </span>
+          <button type="button" onClick={exportExcel} disabled={exporting} aria-busy={exporting} className="wt-btn wt-btn--primary">
+            {exporting ? <LoaderCircle size={16} aria-hidden className="animate-spin" /> : <Download size={16} aria-hidden />}
+            {exporting ? "กำลังสร้าง…" : "Export Excel"}
           </button>
         </div>
       </div>
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {STAT_CARDS.map(s => {
-          const isText = s.key === "topcat"; // ค่าเป็นชื่อหมวด ไม่ใช่ตัวเลข → ใช้ขนาดเล็กลง ไม่ตะโกน
+        {stats.map(s => {
+          const Icon = s.icon;
+          const isText = s.key === "topcat"; // ค่าเป็นชื่อหมวด ไม่ใช่ตัวเลข → ตัวเล็กลง แต่สูงบรรทัดเท่ากัน
           return (
-            <div key={s.key} className="rounded-2xl p-4 bg-white"
-              style={{ border: "1px solid var(--wt-border)", boxShadow: "0 1px 3px rgba(76,29,149,0.06)" }}>
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl" style={{ background: s.accent + "22", fontSize: "1rem" }}>{s.emoji}</span>
-              <p className={isText ? "truncate" : ""} title={isText ? String(statValues[s.key]) : undefined}
-                style={{ fontSize: isText ? "1.15rem" : "1.7rem", fontWeight: 800, lineHeight: isText ? 1.35 : 1.1, marginTop: 8, color: s.accent }}>
-                {statValues[s.key]}
+            <div key={s.key} className="wt-card">
+              <span className={s.tile}><Icon size={18} aria-hidden /></span>
+              <p className={`mt-3${isText ? " truncate" : ""}`} title={isText ? String(s.value) : undefined}
+                style={{ fontSize: isText ? "var(--wt-text-md)" : "var(--wt-text-xl)", fontWeight: 800, lineHeight: "calc(var(--wt-text-xl) * 1.1)", color: "var(--wt-text)" }}>
+                {s.value}
+                {s.unit && <span style={{ fontSize: "var(--wt-text-sm)", fontWeight: 600, color: "var(--wt-muted)" }}>{s.unit === "%" ? "%" : ` ${s.unit}`}</span>}
               </p>
-              <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)", fontWeight: 600, marginTop: 2 }}>{s.label}{s.unit ? ` · ${s.unit}` : ""}</p>
+              <p className="mt-1" style={{ fontSize: "var(--wt-text-sm)", fontWeight: 600, color: "var(--wt-muted)" }}>{s.label}</p>
             </div>
           );
         })}
       </div>
 
-      {/* Charts row */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        {/* Area chart: hours per day */}
-        <div className="lg:col-span-3 bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-          <div className="flex items-center gap-2 mb-4">
-            <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}>
-              <TrendingUp size={14} style={{ color: "white" }} />
-            </div>
-            <div>
-              <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>งานที่เสร็จรายวัน</p>
-              <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>{rangeStart} – {rangeEnd}</p>
-            </div>
-          </div>
-          {days.every(d => d.done === 0) ? (
-            <div className="flex flex-col items-center justify-center h-44" style={{ color: "var(--wt-muted)" }}>
-              <span style={{ fontSize: "2rem" }}>📊</span>
-              <p style={{ fontSize: "0.85rem", fontWeight: 700, marginTop: 8 }}>ยังไม่มีข้อมูล</p>
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={180}>
-              <AreaChart data={days} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="hoursGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#7c3aed" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(124,58,237,0.12)" />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#9b8fb5", fontFamily: "Nunito" }} axisLine={false} tickLine={false} interval={tickInterval} />
-                <YAxis tick={{ fontSize: 11, fill: "#9b8fb5", fontFamily: "Nunito" }} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip content={<CustomTooltip unitSuffix="งาน" />} />
-                <Area type="monotone" dataKey="done" name="งานที่เสร็จ" stroke="#7c3aed" strokeWidth={3} fill="url(#hoursGrad)"
-                  dot={{ fill: "#7c3aed", r: 5, strokeWidth: 0 }} activeDot={{ r: 7, fill: "#a855f7" }} />
-              </AreaChart>
+        {/* งานที่เสร็จรายวัน: กราฟ หรือ ตาราง (ตารางคือทางเลือกที่อ่านได้ไม่ต้องชี้เมาส์) */}
+        <section aria-labelledby="rep-done" className="wt-card lg:col-span-3">
+          <SectionHead id="rep-done" icon={CalendarCheck} title="งานที่เสร็จรายวัน"
+            subtitle={`${fmtDateTH(rangeStart)} – ${fmtDateTH(rangeEnd)} · รวม ${totalDone} งาน`}
+            action={totalDone > 0 && (
+              <div className="wt-segment shrink-0" role="group" aria-label="รูปแบบการแสดงผล">
+                <button type="button" aria-pressed={doneView === "chart"} onClick={() => setDoneView("chart")}>
+                  <ChartColumn size={16} aria-hidden /><span className="sr-only sm:not-sr-only">กราฟ</span>
+                </button>
+                <button type="button" aria-pressed={doneView === "table"} onClick={() => setDoneView("table")}>
+                  <Table2 size={16} aria-hidden /><span className="sr-only sm:not-sr-only">ตาราง</span>
+                </button>
+              </div>
+            )} />
+          {totalDone === 0 ? (
+            <EmptyState emoji="📊" text="ยังไม่มีงานที่เสร็จในช่วงนี้" hint="งานที่ย้ายไปคอลัมน์ “เสร็จสิ้น” ใน Kanban จะนับที่นี่" />
+          ) : doneView === "chart" ? (
+            <ResponsiveContainer width="100%" height={220}>
+              {/* แท่งรายวัน (ค่าเป็นจำนวนนับแยกวัน ส่วนใหญ่เป็น 0 — เส้น/พื้นที่จะดูเป็นยอดแหลมเกินจริง)
+                  แท่งกว้างไม่เกิน 24px, ปลายโค้ง 4px ฐานเหลี่ยม, ช่องว่างระหว่างแท่ง 2px */}
+              <BarChart data={days} margin={{ top: 8, right: 16, left: -16, bottom: 0 }} barCategoryGap={1} accessibilityLayer>
+                <CartesianGrid vertical={false} stroke="var(--wt-border)" />
+                <XAxis dataKey="day" tick={{ fontSize: 12, fill: "var(--wt-muted)" }} axisLine={{ stroke: "var(--wt-border)" }} tickLine={false} tickMargin={8} interval={tickInterval} />
+                <YAxis tick={{ fontSize: 12, fill: "var(--wt-muted)" }} axisLine={false} tickLine={false} allowDecimals={false} width={40} />
+                <ChartTooltip cursor={{ fill: "var(--wt-soft2)" }} content={<DoneTip />} />
+                <Bar dataKey="done" name="งานที่เสร็จ" fill="var(--wt-chart-mark)" radius={[4, 4, 0, 0]} maxBarSize={24} />
+              </BarChart>
             </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Pie chart: category */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-          <div className="flex items-center gap-2 mb-4">
-            <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #db2777, #f472b6)" }}>
-              <Target size={14} style={{ color: "white" }} />
-            </div>
-            <div>
-              <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>สัดส่วนหมวดหมู่</p>
-              <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>ชั่วโมงต่อหมวดหมู่</p>
-            </div>
-          </div>
-          {categoryData.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-44" style={{ color: "var(--wt-muted)" }}>
-              <span style={{ fontSize: "2rem" }}>🍩</span>
-              <p style={{ fontSize: "0.85rem", fontWeight: 700, marginTop: 8 }}>ยังไม่มีข้อมูล</p>
-            </div>
           ) : (
-            <ResponsiveContainer width="100%" height={200}>
-              <PieChart>
-                <Pie data={categoryData} cx="50%" cy="45%" innerRadius={45} outerRadius={72} paddingAngle={4} dataKey="value">
-                  {categoryData.map((entry, i) => (
-                    <Cell key={`cat-${i}`} fill={catColor(entry.name)} strokeWidth={0} />
+            <div className="overflow-y-auto" style={{ maxHeight: 220, marginInline: "-0.625rem" }} role="region" aria-label="ตารางงานที่เสร็จรายวัน" tabIndex={0}>
+              <table className="wt-table wt-table--sticky">
+                <thead>
+                  <tr>
+                    <th scope="col">วันที่</th>
+                    <th scope="col" className="wt-num">งานที่เสร็จ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {doneDays.map(d => (
+                    <tr key={d.date}>
+                      <td>{fmtDayTH(d.date)}</td>
+                      <td className="wt-num" style={{ fontWeight: 800 }}>{d.done}</td>
+                    </tr>
                   ))}
-                </Pie>
-                <Tooltip content={<CustomTooltip unitSuffix="ชม." />} />
-                <Legend iconSize={8} iconType="circle" wrapperStyle={{ fontSize: 10, fontFamily: "Nunito", fontWeight: 700 }} />
-              </PieChart>
-            </ResponsiveContainer>
+                </tbody>
+              </table>
+            </div>
           )}
-        </div>
-      </div>
+        </section>
 
-      {/* Task status */}
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-          <div className="flex items-center gap-2 mb-5">
-            <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #059669, #34d399)" }}>
-              <CheckCircle2 size={14} style={{ color: "white" }} />
-            </div>
-            <div>
-              <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>สถานะงาน Kanban</p>
-              <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>ภาพรวมงานทั้งหมด {tasks.length} รายการ</p>
-            </div>
-          </div>
-          {tasks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10" style={{ color: "var(--wt-muted)" }}>
-              <span style={{ fontSize: "2rem" }}>📋</span>
-              <p style={{ fontSize: "0.85rem", fontWeight: 700, marginTop: 8 }}>ยังไม่มีงาน</p>
-            </div>
+        {/* สถานะงาน Kanban (ทั้งหมด ไม่ขึ้นกับช่วงวันที่) */}
+        <section aria-labelledby="rep-status" className="wt-card lg:col-span-2">
+          <SectionHead id="rep-status" icon={Kanban} title="สถานะงาน Kanban"
+            subtitle={`งานทั้งหมด ${activeTasks.length} รายการ${cancelledTaskCount > 0 ? ` · ไม่นับที่ยกเลิก ${cancelledTaskCount}` : ""}`} />
+          {activeTasks.length === 0 ? (
+            <EmptyState emoji="🗂️" text="ยังไม่มีงาน" />
           ) : (
-            <div className="space-y-4">
-              {[
-                { label: "รอดำเนินการ",    emoji: "📋", count: tasks.filter(t => t.status === "todo").length,       gradient: "linear-gradient(90deg, #38bdf8, #7dd3fc)", bg: "#e0f2fe" },
-                { label: "กำลังดำเนินการ", emoji: "⚡", count: tasks.filter(t => t.status === "inprogress").length, gradient: "linear-gradient(90deg, #fb923c, #fcd34d)", bg: "#ffedd5" },
-                { label: "เสร็จสิ้น",      emoji: "✅", count: tasks.filter(t => t.status === "done").length,       gradient: "linear-gradient(90deg, #34d399, #6ee7b7)", bg: "#d1fae5" },
-              ].map(s => (
-                <div key={s.label}>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--wt-text)" }}>{s.emoji} {s.label}</span>
-                    <span className="px-2.5 py-0.5 rounded-full" style={{ background: s.bg, fontSize: "0.75rem", fontWeight: 800, color: "var(--wt-text)" }}>
-                      {s.count} งาน
-                    </span>
-                  </div>
-                  <div className="h-3 rounded-full overflow-hidden" style={{ background: "var(--wt-soft2)" }}>
-                    <div className="h-full rounded-full transition-all duration-700"
-                      style={{ width: tasks.length > 0 ? `${(s.count / tasks.length) * 100}%` : "0%", background: s.gradient }} />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ul className="space-y-4">
+              {STATUS_ROWS.map(s => {
+                const count = activeTasks.filter(t => t.status === s.key).length;
+                const Icon = s.icon;
+                return (
+                  <li key={s.key}>
+                    <div className="flex items-center justify-between gap-2 mb-1.5" style={{ fontSize: "var(--wt-text-sm)" }}>
+                      <span className="flex items-center gap-2" style={{ fontWeight: 700, color: "var(--wt-text)" }}>
+                        <Icon size={16} aria-hidden style={{ color: `var(--wt-${s.tone}-ink)` }} /> {s.label}
+                      </span>
+                      <span className="tabular-nums" style={{ fontWeight: 800, color: "var(--wt-text)", whiteSpace: "nowrap" }}>{count} งาน</span>
+                    </div>
+                    <div aria-hidden className="h-2 rounded-full overflow-hidden" style={{ background: "var(--wt-soft2)" }}>
+                      <div className="h-full w-full rounded-full"
+                        style={{ transform: `scaleX(${count / activeTasks.length})`, transformOrigin: "left", background: `var(--wt-${s.tone})`, transition: "transform var(--wt-dur-slow) var(--wt-ease)" }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
-
-      {/* Per-project breakdown */}
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}>
-            <Layers size={14} style={{ color: "white" }} />
-          </div>
-          <div>
-            <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>สรุปตามโปรเจกต์</p>
-            <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>ชั่วโมงและจำนวนงานต่อโปรเจกต์</p>
-          </div>
-        </div>
-        {projectStats.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8" style={{ color: "var(--wt-muted)" }}>
-            <span style={{ fontSize: "2rem" }}>📁</span>
-            <p style={{ fontSize: "0.85rem", fontWeight: 700, marginTop: 8 }}>ยังไม่มีข้อมูลตามโปรเจกต์</p>
-            <p style={{ fontSize: "0.78rem", marginTop: 2 }}>เลือกโปรเจกต์ตอนเพิ่มงาน/บันทึกรายวันเพื่อให้ขึ้นที่นี่</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {projectStats.map((r, i) => (
-              <div key={r.name + i}>
-                <div className="flex items-center justify-between mb-1.5 gap-2">
-                  <span className="flex items-center gap-2 truncate" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--wt-text)", maxWidth: "60%" }} title={r.name}>
-                    <span className="inline-block rounded-full shrink-0" style={{ width: 10, height: 10, background: r.color }} />
-                    {r.name}
-                  </span>
-                  <span className="flex items-center gap-2 shrink-0">
-                    <span style={{ fontSize: "0.8rem", fontWeight: 800, color: "#7c3aed" }}>{r.hours} ชม.</span>
-                    <span className="px-2 py-0.5 rounded-full" style={{ background: "var(--wt-soft2)", fontSize: "0.72rem", fontWeight: 800, color: "var(--wt-text)" }}>{r.done}/{r.tasks} งาน</span>
-                  </span>
-                </div>
-                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--wt-soft2)" }}>
-                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(r.hours / projectHoursMax) * 100}%`, background: r.color }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        </section>
       </div>
 
-      {/* Time per task (linked Kanban tasks) */}
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #0369a1, #38bdf8)" }}>
-            <Clock size={14} style={{ color: "white" }} />
-          </div>
-          <div>
-            <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>เวลาที่ใช้ต่องาน</p>
-            <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>ชั่วโมงรวมที่ลงให้งานใน Kanban</p>
-          </div>
-        </div>
-        {taskTimeData.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8" style={{ color: "var(--wt-muted)" }}>
-            <span style={{ fontSize: "2rem" }}>🔗</span>
-            <p style={{ fontSize: "0.85rem", fontWeight: 700, marginTop: 8 }}>ยังไม่มีบันทึกที่ผูกกับงาน</p>
-            <p style={{ fontSize: "0.78rem", marginTop: 2 }}>ผูกงานได้ตอนเพิ่มบันทึกรายวัน (ช่อง “งานที่เกี่ยวข้อง”)</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {taskTimeData.map(t => (
-              <div key={t.id}>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="truncate" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--wt-text)", maxWidth: "75%" }} title={t.title}>📋 {t.title}</span>
-                  <span className="shrink-0" style={{ fontSize: "0.8rem", fontWeight: 800, color: "#0369a1" }}>{t.value} ชม.</span>
-                </div>
-                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--wt-soft2)" }}>
-                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(t.value / taskTimeMax) * 100}%`, background: "linear-gradient(90deg, #0369a1, #38bdf8)" }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+      {/* ชั่วโมงแยกตาม หมวดหมู่ / โปรเจกต์ / งาน — แท่งเรียงลำดับสีเดียว, สีของหมวด/โปรเจกต์อยู่ที่จุดหน้าชื่อ */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+        <section aria-labelledby="rep-cat" className="wt-card">
+          <SectionHead id="rep-cat" icon={Tags} title="สัดส่วนหมวดหมู่" subtitle="ชั่วโมงต่อหมวดหมู่" />
+          {categoryData.length === 0 ? (
+            <EmptyState emoji="🏷️" text="ยังไม่มีข้อมูล" hint="บันทึกงานรายวันในช่วงนี้เพื่อดูสัดส่วน" />
+          ) : (
+            <RankList items={categoryData.map(c => ({
+              key: c.name, label: c.name, value: c.value,
+              meta: `· ${totalHours > 0 ? Math.round((c.value / totalHours) * 100) : 0}%`,
+              marker: <span className="wt-dot" style={{ background: catByName(c.name)?.color ?? "var(--wt-muted)" }} />,
+            }))} />
+          )}
+        </section>
+
+        <section aria-labelledby="rep-proj" className="wt-card">
+          <SectionHead id="rep-proj" icon={FolderKanban} title="สรุปตามโปรเจกต์" subtitle="ชั่วโมงในช่วงนี้ · งานเสร็จ/งานทั้งหมด" />
+          {projectStats.length === 0 ? (
+            <EmptyState emoji="📁" text="ยังไม่มีข้อมูลตามโปรเจกต์" hint="เลือกโปรเจกต์ตอนเพิ่มงาน/บันทึกรายวันเพื่อให้ขึ้นที่นี่" />
+          ) : (
+            <RankList items={projectStats.map((r, i) => ({
+              key: r.name + i, label: r.name, value: r.hours,
+              meta: `· เสร็จ ${r.done}/${r.tasks}`,
+              marker: <span className="wt-dot" style={{ background: r.color }} />,
+            }))} />
+          )}
+        </section>
+
+        <section aria-labelledby="rep-task" className="wt-card lg:col-span-2 xl:col-span-1">
+          <SectionHead id="rep-task" icon={Link2} title="เวลาที่ใช้ต่องาน" subtitle="ชั่วโมงรวมที่ลงให้งานใน Kanban" />
+          {taskTimeData.length === 0 ? (
+            <EmptyState emoji="🔗" text="ยังไม่มีบันทึกที่ผูกกับงาน" hint="ผูกงานได้ตอนเพิ่มบันทึกรายวัน (ช่อง “งานที่เกี่ยวข้อง”)" />
+          ) : (
+            <RankList items={taskTimeData.map(t => {
+              const st = t.task ? (t.task.cancelledAt ? CANCELLED_UI : TASK_STATUS_UI[t.task.status]) : undefined;
+              const StIcon = st?.icon;
+              return {
+                key: t.id, label: t.title, value: t.value, muted: !t.task,
+                marker: st && StIcon ? <><StIcon size={14} aria-hidden style={{ color: st.ink, flexShrink: 0 }} /><span className="sr-only">{st.label}</span></> : undefined,
+              };
+            })} />
+          )}
+        </section>
       </div>
 
-      {/* Recent log table */}
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #7c3aed, #ec4899)" }}>
-            <Zap size={14} style={{ color: "white" }} />
-          </div>
-          <div>
-            <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>รายการงานล่าสุด</p>
-            <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)" }}>10 รายการล่าสุดในช่วงที่เลือก</p>
-          </div>
-        </div>
+      {/* Recent log table (รวมรายการที่ยกเลิก พร้อมป้ายสถานะ) */}
+      <section aria-labelledby="rep-recent" className="wt-card">
+        <SectionHead id="rep-recent" icon={History} title="รายการงานล่าสุด" subtitle="10 รายการล่าสุดในช่วงที่เลือก" />
         {rangeLogs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8" style={{ color: "var(--wt-muted)" }}>
-            <span style={{ fontSize: "2rem" }}>📝</span>
-            <p style={{ fontSize: "0.85rem", fontWeight: 700, marginTop: 8 }}>ยังไม่มีรายการ</p>
-          </div>
+          <EmptyState emoji="📝" text="ยังไม่มีรายการ" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
+          <div className="overflow-x-auto" style={{ marginInline: "-0.625rem" }} role="region" aria-labelledby="rep-recent" tabIndex={0}>
+            <table className="wt-table" style={{ minWidth: 560 }}>
               <thead>
                 <tr>
-                  {["วันที่", "ชื่องาน", "หมวดหมู่", "ชม.", "สถานะ"].map(h => (
-                    <th key={h} className="text-left pb-3 pr-3" style={{ fontSize: "0.72rem", fontWeight: 800, color: "var(--wt-muted)", textTransform: "uppercase", letterSpacing: "0.05em", borderBottom: "2px solid var(--wt-border)" }}>
-                      {h}
-                    </th>
-                  ))}
+                  <th scope="col">วันที่</th>
+                  <th scope="col">ชื่องาน</th>
+                  <th scope="col">หมวดหมู่</th>
+                  <th scope="col" className="wt-num">ชม.</th>
+                  <th scope="col">สถานะ</th>
                 </tr>
               </thead>
               <tbody>
-                {[...rangeLogs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10).map((e, i) => (
-                  <tr key={e.id} style={{ background: i % 2 === 0 ? "transparent" : "var(--wt-stripe)" }}>
-                    <td className="py-3 pr-3" style={{ fontSize: "0.78rem", color: "var(--wt-muted)", whiteSpace: "nowrap", borderBottom: "1px solid var(--wt-soft2)" }}>{e.date}</td>
-                    <td className="py-3 pr-3" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--wt-text)", borderBottom: "1px solid var(--wt-soft2)" }}>{e.title}</td>
-                    <td className="py-3 pr-3" style={{ whiteSpace: "nowrap", borderBottom: "1px solid var(--wt-soft2)" }}>
-                      <span className="inline-block px-2.5 py-1 rounded-full" style={{ background: "var(--wt-border)", color: "#5b21b6", fontSize: "0.7rem", fontWeight: 700, whiteSpace: "nowrap" }}>{e.category}</span>
-                    </td>
-                    <td className="py-3 pr-3" style={{ fontSize: "0.82rem", fontWeight: 800, color: "#7c3aed", textAlign: "right", whiteSpace: "nowrap", borderBottom: "1px solid var(--wt-soft2)" }}>{e.hours}</td>
-                    <td className="py-3" style={{ textAlign: "center", borderBottom: "1px solid var(--wt-soft2)" }}>
-                      {e.cancelledAt
-                        ? <span className="inline-block px-2.5 py-1 rounded-full" style={{ background: "#fff1f2", color: "#e11d48", fontSize: "0.7rem", fontWeight: 700, whiteSpace: "nowrap" }} title={e.cancelReason ? `เหตุผล: ${e.cancelReason}` : "ยกเลิกแล้ว"}>⛔ ยกเลิก</span>
-                        : e.done
-                        ? <span className="inline-block px-2.5 py-1 rounded-full" style={{ background: "#d1fae5", color: "#065f46", fontSize: "0.7rem", fontWeight: 700, whiteSpace: "nowrap" }}>✅ เสร็จ</span>
-                        : <span className="inline-block px-2.5 py-1 rounded-full" style={{ background: "#fef3c7", color: "#92400e", fontSize: "0.7rem", fontWeight: 700, whiteSpace: "nowrap" }}>⏳ รอ</span>}
-                    </td>
-                  </tr>
-                ))}
+                {recent.map(e => {
+                  const cat = catByName(e.category);
+                  return (
+                    <tr key={e.id}>
+                      <td style={{ color: "var(--wt-muted)", whiteSpace: "nowrap" }}>{fmtDateTH(e.date)}</td>
+                      <td style={{ fontWeight: 700, color: e.cancelledAt ? "var(--wt-muted)" : "var(--wt-text)" }}>{e.title}</td>
+                      <td>
+                        <span className="wt-tag" style={{ whiteSpace: "nowrap" }}>{cat?.emoji && <span aria-hidden>{cat.emoji}</span>}{e.category}</span>
+                      </td>
+                      <td className="wt-num" style={{ fontWeight: 800 }}>{fmtHours(e.hours)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        {e.cancelledAt ? (
+                          <Tooltip label={e.cancelReason ? `เหตุผล: ${e.cancelReason}` : "ไม่ได้ระบุเหตุผล"}>
+                            <span className="wt-badge wt-badge--danger" style={{ cursor: "default" }} tabIndex={0}><Ban size={12} aria-hidden /> ยกเลิก</span>
+                          </Tooltip>
+                        ) : e.done ? (
+                          <span className="wt-badge wt-badge--done"><CircleCheck size={12} aria-hidden /> เสร็จ</span>
+                        ) : (
+                          <span className="wt-badge wt-badge--pending"><Hourglass size={12} aria-hidden /> รอ</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

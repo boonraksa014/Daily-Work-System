@@ -1,10 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Download, Upload, RotateCcw, Sparkles } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { Database, Download, RotateCcw, Sparkles, Upload, type LucideIcon } from "lucide-react";
 import { useData, type BackupData } from "@/lib/store";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { Notice, SettingsCard } from "@/components/SettingsUI";
 import { todayStr } from "@/lib/date";
+
+/** แถวการกระทำ: ไอคอน + ชื่อ/คำอธิบาย + ปุ่มด้านขวา (danger = กรอบแดง สำหรับรีเซ็ต) */
+function ActionRow({ icon: Icon, title, hint, danger, children }: { icon: LucideIcon; title: string; hint: string; danger?: boolean; children: ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 p-3"
+      style={{ background: danger ? "var(--wt-card)" : "var(--wt-soft)", borderRadius: "var(--wt-r-md)", border: `1px solid ${danger ? "var(--wt-danger-line)" : "transparent"}` }}>
+      <span className={danger ? "wt-icon-tile wt-icon-tile--danger" : "wt-icon-tile"}><Icon size={18} aria-hidden /></span>
+      <div className="flex-1 min-w-0" style={{ flexBasis: 160 }}>
+        <p style={{ fontSize: "var(--wt-text-base)", fontWeight: 700, color: "var(--wt-text)" }}>{title}</p>
+        <p style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)" }}>{hint}</p>
+      </div>
+      <div className="ml-auto shrink-0">{children}</div>
+    </li>
+  );
+}
 
 export default function DataSettingsPage() {
   const { tasks, logEntries, categories, tags, projects, exportData, importData, resetData, addSampleData } = useData();
@@ -60,79 +76,33 @@ export default function DataSettingsPage() {
     setMsg({ kind: "ok", text: "เติมข้อมูลตัวอย่างแล้ว — ลองเปิดหน้ารายงาน / Kanban / บันทึกรายวันดูได้เลย" });
   }
 
-  const rowStyle: React.CSSProperties = { border: "1px solid var(--wt-border)", background: "var(--wt-card)" };
-
   return (
-    <div className="mx-auto" style={{ maxWidth: 720 }}>
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <h2 style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--wt-text)" }}>ข้อมูล</h2>
-        <p style={{ fontSize: "0.78rem", color: "var(--wt-muted)" }}>
-          ข้อมูลซิงก์กับเซิร์ฟเวอร์ของบัญชีคุณ ({tasks.length} งาน · {logEntries.length} บันทึก · {categories.length} หมวดหมู่) — ส่งออกไฟล์ไว้สำรองเพิ่มได้
-        </p>
+    <SettingsCard id="set-data" icon={Database} title="ข้อมูล"
+      subtitle={`ข้อมูลซิงก์กับเซิร์ฟเวอร์ของบัญชีคุณ (${tasks.length} งาน · ${logEntries.length} บันทึก · ${categories.length} หมวดหมู่) — ส่งออกไฟล์ไว้สำรองเพิ่มได้`}>
+      {msg && <div className="mb-4"><Notice kind={msg.kind}>{msg.text}</Notice></div>}
 
-        {msg && (
-          <div className="mt-4 rounded-xl px-4 py-2.5" style={{ fontSize: "0.82rem", fontWeight: 700,
-            background: msg.kind === "ok" ? "var(--wt-tint-green)" : "#fff1f2",
-            color: msg.kind === "ok" ? "var(--wt-c-done-ink)" : "#e11d48" }}>
-            {msg.text}
-          </div>
-        )}
+      <ul className="space-y-2">
+        <ActionRow icon={Download} title="ส่งออกข้อมูล" hint="ดาวน์โหลดทั้งหมดเป็นไฟล์ JSON">
+          <button type="button" onClick={handleExport} className="wt-btn wt-btn--secondary">ส่งออก</button>
+        </ActionRow>
 
-        <div className="space-y-2.5 mt-4">
-          {/* Export */}
-          <div className="flex items-center gap-3 rounded-2xl p-3.5" style={rowStyle}>
-            <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl" style={{ background: "var(--wt-tint-blue)", color: "var(--wt-c-todo-ink)" }}><Download size={17} /></span>
-            <div className="flex-1 min-w-0">
-              <p style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--wt-text)" }}>ส่งออกข้อมูล</p>
-              <p style={{ fontSize: "0.74rem", color: "var(--wt-muted)" }}>ดาวน์โหลดทั้งหมดเป็นไฟล์ JSON</p>
-            </div>
-            <button onClick={handleExport} className="px-3.5 py-2 rounded-xl shrink-0"
-              style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#fff", fontSize: "0.82rem", fontWeight: 800, border: "none" }}>
-              ส่งออก
-            </button>
-          </div>
+        <ActionRow icon={Upload} title="นำเข้าข้อมูล" hint="เขียนทับด้วยไฟล์สำรอง (.json)">
+          <input ref={fileRef} type="file" accept="application/json,.json" onChange={handleFile} className="hidden" tabIndex={-1} aria-hidden />
+          <button type="button" onClick={() => fileRef.current?.click()} className="wt-btn wt-btn--secondary">เลือกไฟล์</button>
+        </ActionRow>
 
-          {/* Import */}
-          <div className="flex items-center gap-3 rounded-2xl p-3.5" style={rowStyle}>
-            <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl" style={{ background: "var(--wt-tint-green)", color: "var(--wt-c-done-ink)" }}><Upload size={17} /></span>
-            <div className="flex-1 min-w-0">
-              <p style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--wt-text)" }}>นำเข้าข้อมูล</p>
-              <p style={{ fontSize: "0.74rem", color: "var(--wt-muted)" }}>เขียนทับด้วยไฟล์สำรอง (.json)</p>
-            </div>
-            <input ref={fileRef} type="file" accept="application/json,.json" onChange={handleFile} className="hidden" />
-            <button onClick={() => fileRef.current?.click()} className="px-3.5 py-2 rounded-xl shrink-0"
-              style={{ background: "var(--wt-soft2)", color: "var(--wt-text)", fontSize: "0.82rem", fontWeight: 800, border: "1px solid var(--wt-border)" }}>
-              เลือกไฟล์
-            </button>
-          </div>
+        {/* Sample data (for testing) */}
+        <ActionRow icon={Sparkles} title="เติมข้อมูลตัวอย่าง" hint="สร้างงาน + บันทึกย้อนหลังไว้ทดสอบหน้าต่างๆ">
+          <button type="button" onClick={handleSample} className="wt-btn wt-btn--secondary">เติมข้อมูล</button>
+        </ActionRow>
 
-          {/* Sample data (for testing) */}
-          <div className="flex items-center gap-3 rounded-2xl p-3.5" style={rowStyle}>
-            <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl" style={{ background: "#7c3aed22", color: "#7c3aed" }}><Sparkles size={17} /></span>
-            <div className="flex-1 min-w-0">
-              <p style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--wt-text)" }}>เติมข้อมูลตัวอย่าง</p>
-              <p style={{ fontSize: "0.74rem", color: "var(--wt-muted)" }}>สร้างงาน + บันทึกย้อนหลังไว้ทดสอบหน้าต่างๆ</p>
-            </div>
-            <button onClick={handleSample} className="px-3.5 py-2 rounded-xl shrink-0"
-              style={{ background: "var(--wt-soft2)", color: "#7c3aed", fontSize: "0.82rem", fontWeight: 800, border: "1px solid var(--wt-border)" }}>
-              เติมข้อมูล
-            </button>
-          </div>
-
-          {/* Reset */}
-          <div className="flex items-center gap-3 rounded-2xl p-3.5" style={{ border: "1px solid #fecdd3", background: "var(--wt-card)" }}>
-            <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl" style={{ background: "#fff1f2", color: "#e11d48" }}><RotateCcw size={17} /></span>
-            <div className="flex-1 min-w-0">
-              <p style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--wt-text)" }}>รีเซ็ตข้อมูล</p>
-              <p style={{ fontSize: "0.74rem", color: "var(--wt-muted)" }}>ลบทั้งหมดและคืนค่าตัวอย่างเริ่มต้น</p>
-            </div>
-            <button onClick={handleReset} className="px-3.5 py-2 rounded-xl shrink-0"
-              style={{ background: "transparent", color: "#e11d48", fontSize: "0.82rem", fontWeight: 800, border: "1px solid #fecdd3" }}>
-              รีเซ็ต
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+        <ActionRow icon={RotateCcw} title="รีเซ็ตข้อมูล" hint="ลบทั้งหมดและคืนค่าตัวอย่างเริ่มต้น" danger>
+          <button type="button" onClick={handleReset} className="wt-btn wt-btn--outline"
+            style={{ color: "var(--wt-danger-ink)", boxShadow: "inset 0 0 0 1px var(--wt-danger-line)" }}>
+            รีเซ็ต
+          </button>
+        </ActionRow>
+      </ul>
+    </SettingsCard>
   );
 }

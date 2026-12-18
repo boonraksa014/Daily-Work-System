@@ -1,23 +1,31 @@
 "use client";
 
+// งานตามโปรเจกต์ — สไตล์ตาม design-system/taskflow/MASTER.md
+// ชั่วโมงไม่นับบันทึกรายวันที่ยกเลิก (เหมือนหน้ารายงาน) — กรองตอนแสดงผลเท่านั้น ไม่แตะข้อมูล
+
 import { useState, useMemo, useEffect } from "react";
-import { Search, X, ChevronLeft, ChevronRight, Layers } from "lucide-react";
+import {
+  Ban, ChevronLeft, ChevronRight, CircleCheck, Clock, Hourglass, Kanban, Layers, ListTodo, NotebookPen, Search, X,
+  type LucideIcon,
+} from "lucide-react";
 import { useData } from "@/lib/store";
 import { Tooltip } from "@/components/Tooltip";
 import { DatePicker } from "@/components/DatePicker";
+import { EmptyState, SectionHead } from "@/components/Section";
+import { fmtHours } from "@/lib/format";
 import type { Status } from "@/components/KanbanBoard";
 
 const NONE = "__none__";
 const PAGE_SIZE = 12;
 
-type StatusCfg = { label: string; bg: string; color: string; emoji: string };
+type StatusCfg = { label: string; badge: string; icon: LucideIcon };
 const TASK_STATUS: Record<Status, StatusCfg> = {
-  todo:       { label: "รอดำเนินการ",    bg: "#e0f2fe", color: "#0369a1", emoji: "📋" },
-  inprogress: { label: "กำลังดำเนินการ", bg: "#ffedd5", color: "#9a3412", emoji: "⚡" },
-  done:       { label: "เสร็จสิ้น",       bg: "#d1fae5", color: "#065f46", emoji: "✅" },
+  todo:       { label: "รอดำเนินการ",    badge: "wt-badge--todo", icon: ListTodo },
+  inprogress: { label: "กำลังดำเนินการ", badge: "wt-badge--prog", icon: Clock },
+  done:       { label: "เสร็จสิ้น",       badge: "wt-badge--done", icon: CircleCheck },
 };
-const LOG_OPEN: StatusCfg = { label: "ค้าง", bg: "#fef3c7", color: "#92400e", emoji: "🕒" };
-const CANCELLED: StatusCfg = { label: "ยกเลิก", bg: "#fff1f2", color: "#e11d48", emoji: "⛔" };
+const LOG_OPEN: StatusCfg = { label: "ค้าง", badge: "wt-badge--pending", icon: Hourglass };
+const CANCELLED: StatusCfg = { label: "ยกเลิก", badge: "wt-badge--danger", icon: Ban };
 
 // รวมงาน Kanban + บันทึกรายวัน เป็นแถวเดียวกัน (log ที่ผูก task = รวมชั่วโมงเข้า task ไม่แสดงซ้ำ)
 interface Row {
@@ -46,8 +54,11 @@ function dayKey(s: string) {
 }
 function fmtDateTime(s?: string) {
   if (!s) return "-";
-  return new Date(s.length <= 10 ? s + "T00:00:00" : s).toLocaleString("th-TH", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+  if (s.length <= 10) return fmtDate(s); // บันทึกรายวันมีแค่วันที่ — ไม่ต่อ "00:00" ให้ดูเหมือนอัปเดตตอนเที่ยงคืน
+  return new Date(s).toLocaleString("th-TH", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
+
+const FILTER_LABEL = { fontSize: "var(--wt-text-sm)", fontWeight: 700, color: "var(--wt-text)", whiteSpace: "nowrap" } as const;
 
 export default function ProjectTasksPage() {
   const { tasks, logEntries, projects } = useData();
@@ -65,6 +76,7 @@ export default function ProjectTasksPage() {
     const taskIds = new Set(tasks.map(t => t.id));
     const hoursByTask = new Map<string, number>();
     for (const e of logEntries) {
+      if (e.cancelledAt) continue; // บันทึกที่ยกเลิกไม่นับเป็นเวลาที่ใช้
       if (e.taskId && taskIds.has(e.taskId)) hoursByTask.set(e.taskId, (hoursByTask.get(e.taskId) ?? 0) + e.hours);
     }
     const taskRows: Row[] = tasks.map(t => ({
@@ -88,7 +100,7 @@ export default function ProjectTasksPage() {
   const hasUnassigned = allRows.some(r => projKey(r.projectId) === NONE);
   const filterChips = [
     ...[...projects].sort((a, b) => a.name.localeCompare(b.name)).map(p => ({ key: p.id, name: p.name, color: p.color })),
-    ...(hasUnassigned ? [{ key: NONE, name: "ไม่ระบุโปรเจกต์", color: "#94a3b8" }] : []),
+    ...(hasUnassigned ? [{ key: NONE, name: "ไม่ระบุโปรเจกต์", color: "var(--wt-muted)" }] : []),
   ];
 
   const q = query.trim().toLowerCase();
@@ -114,149 +126,142 @@ export default function ProjectTasksPage() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pageCount);
   const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
-  const totalHours = filtered.reduce((s, r) => s + r.hours, 0);
+  // ชั่วโมงรวม: ไม่นับบันทึกรายวันที่ยกเลิก (แถวงานคิดจากบันทึกที่ไม่ยกเลิกอยู่แล้ว)
+  const totalHours = filtered.reduce((s, r) => s + (r.kind === "log" && r.status === CANCELLED ? 0 : r.hours), 0);
+  const anyFilter = selected.size > 0 || !!q || !!updatedFrom || !!updatedTo;
 
   const toggle = (key: string) => setSelected(prev => {
     const next = new Set(prev);
     if (next.has(key)) next.delete(key); else next.add(key);
     return next;
   });
+  const clearAll = () => { setSelected(new Set()); setQuery(""); setUpdatedFrom(""); setUpdatedTo(""); };
 
   return (
     <div className="space-y-4">
       {/* Header + filters */}
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #7c3aed, #ec4899)" }}>
-            <Layers size={15} style={{ color: "white" }} />
-          </div>
-          <div>
-            <p style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--wt-text)" }}>งานตามโปรเจกต์</p>
-            <p style={{ fontSize: "0.75rem", color: "var(--wt-muted)" }}>งาน Kanban + บันทึกรายวัน แยกตามโปรเจกต์ · {filtered.length} รายการ · รวม {totalHours} ชม.</p>
-          </div>
-        </div>
+      <section aria-labelledby="pt-title" className="wt-card">
+        <SectionHead id="pt-title" icon={Layers} title="งานตามโปรเจกต์"
+          subtitle={<>งาน Kanban + บันทึกรายวัน แยกตามโปรเจกต์ · <span aria-live="polite">{filtered.length} รายการ · รวม {fmtHours(totalHours)} ชม.</span></>} />
 
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span style={{ fontSize: "0.76rem", fontWeight: 800, color: "var(--wt-muted)" }}>โปรเจกต์:</span>
-            {filterChips.length === 0 && <span style={{ fontSize: "0.78rem", color: "var(--wt-muted)" }}>ยังไม่มีโปรเจกต์</span>}
-            {filterChips.map(c => {
-              const active = selected.has(c.key);
-              return (
-                <button key={c.key} onClick={() => toggle(c.key)} aria-pressed={active}
-                  className="flex items-center gap-1.5 rounded-full transition-all"
-                  style={{ padding: "0.28rem 0.7rem", fontSize: "0.76rem", fontWeight: 700,
-                    background: active ? c.color + "22" : "var(--wt-card)",
-                    color: active ? "var(--wt-text)" : "var(--wt-muted)",
-                    border: `1px solid ${active ? c.color : "var(--wt-border)"}` }}>
-                  <span className="inline-block rounded-full" style={{ width: 9, height: 9, background: c.color }} />
-                  {c.name}
-                </button>
-              );
-            })}
+        <div className="flex flex-col gap-4">
+          <div role="group" aria-labelledby="pt-proj-label" className="flex flex-wrap items-center gap-2">
+            <span id="pt-proj-label" style={FILTER_LABEL}>โปรเจกต์</span>
+            {filterChips.length === 0 && <span style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)" }}>ยังไม่มีโปรเจกต์</span>}
+            {filterChips.map(c => (
+              <button key={c.key} type="button" onClick={() => toggle(c.key)} aria-pressed={selected.has(c.key)} className="wt-chip">
+                <span className="wt-dot" style={{ background: c.color }} />
+                {c.name}
+              </button>
+            ))}
             {selected.size > 0 && (
-              <button onClick={() => setSelected(new Set())}
-                className="rounded-full" style={{ padding: "0.28rem 0.7rem", fontSize: "0.74rem", fontWeight: 700, color: "#7c3aed", background: "var(--wt-soft2)" }}>
-                ล้างตัวกรอง
+              <button type="button" onClick={() => setSelected(new Set())}
+                className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-brand-ink)", gap: "0.25rem" }}>
+                <X size={14} aria-hidden /> ล้างโปรเจกต์
               </button>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <div className="relative w-full" style={{ maxWidth: 360 }}>
-            <Search size={15} className="absolute top-1/2 -translate-y-1/2 left-3" style={{ color: "var(--wt-muted)" }} />
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นหาหัวข้อ / รายละเอียดงาน..."
-              aria-label="ค้นหางาน" className="w-full rounded-xl outline-none transition-colors"
-              style={{ border: "2px solid var(--wt-border)", background: "var(--wt-soft)", color: "var(--wt-text)", fontFamily: "inherit", fontSize: "0.85rem", padding: "0.55rem 2.2rem" }}
-              onFocus={e => (e.target.style.borderColor = "#a78bfa")} onBlur={e => (e.target.style.borderColor = "var(--wt-border)")} />
-            {query && (
-              <button onClick={() => setQuery("")} aria-label="ล้างคำค้นหา"
-                className="absolute top-1/2 -translate-y-1/2 right-2 p-1 rounded-lg" style={{ color: "var(--wt-muted)" }}>
-                <X size={14} />
-              </button>
-            )}
-          </div>
+            <div className="relative" style={{ flex: "1 1 240px", maxWidth: 380 }}>
+              <Search size={16} aria-hidden className="absolute top-1/2 -translate-y-1/2 left-3 pointer-events-none" style={{ color: "var(--wt-muted)" }} />
+              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นหาหัวข้อ / รายละเอียดงาน..."
+                aria-label="ค้นหางาน" className="wt-input" style={{ paddingLeft: "2.25rem", paddingRight: "2.5rem" }} />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label="ล้างคำค้นหา"
+                  className="wt-icon-btn wt-icon-btn--sm absolute top-1/2 -translate-y-1/2 right-1">
+                  <X size={14} aria-hidden />
+                </button>
+              )}
+            </div>
 
-          {/* กรองตามวันที่อัปเดตล่าสุด — เลือกฝั่งเดียวก็ได้ */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span style={{ fontSize: "0.76rem", fontWeight: 800, color: "var(--wt-muted)" }}>อัปเดตล่าสุด:</span>
-            <DatePicker value={updatedFrom} max={updatedTo || undefined} onChange={setUpdatedFrom}
-              clearable placeholder="ตั้งแต่" ariaLabel="อัปเดตล่าสุดตั้งแต่วันที่" />
-            <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--wt-muted)" }}>ถึง</span>
-            <DatePicker value={updatedTo} min={updatedFrom || undefined} onChange={setUpdatedTo}
-              clearable placeholder="ถึงวันที่" ariaLabel="อัปเดตล่าสุดถึงวันที่" />
-            {(updatedFrom || updatedTo) && (
-              <button onClick={() => { setUpdatedFrom(""); setUpdatedTo(""); }} aria-label="ล้างช่วงวันที่"
-                className="rounded-full" style={{ padding: "0.28rem 0.7rem", fontSize: "0.74rem", fontWeight: 700, color: "#7c3aed", background: "var(--wt-soft2)" }}>
-                ล้างวันที่
-              </button>
-            )}
-          </div>
+            {/* กรองตามวันที่อัปเดตล่าสุด — เลือกฝั่งเดียวก็ได้ */}
+            <div role="group" aria-labelledby="pt-date-label" className="flex flex-wrap items-center gap-2">
+              <span id="pt-date-label" style={FILTER_LABEL}>อัปเดตล่าสุด</span>
+              <DatePicker value={updatedFrom} max={updatedTo || undefined} onChange={setUpdatedFrom}
+                clearable placeholder="ตั้งแต่" ariaLabel="อัปเดตล่าสุดตั้งแต่วันที่" />
+              <span style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700, color: "var(--wt-muted)" }}>ถึง</span>
+              <DatePicker value={updatedTo} min={updatedFrom || undefined} onChange={setUpdatedTo}
+                clearable placeholder="ถึงวันที่" ariaLabel="อัปเดตล่าสุดถึงวันที่" />
+              {(updatedFrom || updatedTo) && (
+                <button type="button" onClick={() => { setUpdatedFrom(""); setUpdatedTo(""); }}
+                  className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-brand-ink)", gap: "0.25rem" }}>
+                  <X size={14} aria-hidden /> ล้างวันที่
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
+      <section aria-label="รายการงาน" className="wt-card">
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-14" style={{ color: "var(--wt-muted)" }}>
-            <span style={{ fontSize: "2.2rem" }}>🗂️</span>
-            <p style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--wt-text)", marginTop: 8 }}>ไม่พบงาน</p>
-            <p style={{ fontSize: "0.8rem", marginTop: 2 }}>ลองปรับตัวกรองหรือคำค้นหา</p>
-          </div>
+          <EmptyState emoji="🗂️" text="ไม่พบงาน" hint={anyFilter ? "ลองปรับตัวกรองหรือคำค้นหา" : "เพิ่มงานใน Kanban หรือบันทึกรายวันแล้วจะขึ้นที่นี่"}>
+            {anyFilter && (
+              <button type="button" onClick={clearAll} className="wt-btn wt-btn--sm wt-btn--secondary mt-3">
+                <X size={14} aria-hidden /> ล้างตัวกรองทั้งหมด
+              </button>
+            )}
+          </EmptyState>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, minWidth: 900 }}>
+            <div className="overflow-x-auto" style={{ marginInline: "-0.625rem" }} role="region" aria-label="ตารางงานตามโปรเจกต์ (เลื่อนซ้าย–ขวาได้)" tabIndex={0}>
+              <table className="wt-table" style={{ minWidth: 900 }}>
                 <thead>
                   <tr>
-                    {["โปรเจกต์", "หัวข้องาน", "รายละเอียดงาน", "สถานะงาน", "ชั่วโมง", "วันที่สร้าง", "อัปเดตล่าสุด"].map(h => (
-                      <th key={h} className="text-left pb-3 pr-3" style={{ fontSize: "0.7rem", fontWeight: 800, color: "var(--wt-muted)", textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: "2px solid var(--wt-border)", whiteSpace: "nowrap" }}>
-                        {h}
-                      </th>
-                    ))}
+                    <th scope="col">โปรเจกต์</th>
+                    <th scope="col">หัวข้องาน</th>
+                    <th scope="col">รายละเอียดงาน</th>
+                    <th scope="col">สถานะงาน</th>
+                    <th scope="col" className="wt-num">ชั่วโมง</th>
+                    <th scope="col">วันที่สร้าง</th>
+                    <th scope="col">อัปเดตล่าสุด</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r, i) => {
+                  {rows.map(r => {
                     const proj = r.projectId ? projById.get(r.projectId) : undefined;
+                    const cancelled = r.status === CANCELLED;
+                    const KindIcon = r.kind === "task" ? Kanban : NotebookPen;
+                    const kindLabel = r.kind === "task" ? "งาน Kanban" : "บันทึกรายวัน";
+                    const StIcon = r.status.icon;
+                    const badge = (
+                      <span className={`wt-badge ${r.status.badge}`} style={cancelled ? { cursor: "default" } : undefined} tabIndex={cancelled ? 0 : undefined}>
+                        <StIcon size={12} aria-hidden /> {r.status.label}
+                      </span>
+                    );
                     return (
-                      <tr key={r.kind + r.id} style={{ background: i % 2 === 0 ? "transparent" : "var(--wt-stripe)" }}>
-                        <td className="py-3 pr-3" style={{ borderBottom: "1px solid var(--wt-soft2)", whiteSpace: "nowrap" }}>
-                          <span className="inline-flex items-center gap-1.5" style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--wt-text)" }}>
-                            <span className="inline-block rounded-full shrink-0" style={{ width: 9, height: 9, background: proj?.color ?? "#94a3b8" }} />
+                      <tr key={r.kind + r.id}>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <span className="inline-flex items-center gap-2" style={{ fontWeight: 700 }}>
+                            <span className="wt-dot" style={{ background: proj?.color ?? "var(--wt-muted)" }} />
                             {proj?.name ?? <span style={{ color: "var(--wt-muted)", fontWeight: 600 }}>ไม่ระบุ</span>}
                           </span>
                         </td>
-                        <td className="py-3 pr-3" style={{ fontSize: "0.83rem", fontWeight: 700, color: "var(--wt-text)", borderBottom: "1px solid var(--wt-soft2)", minWidth: 160 }}>
-                          <span className="inline-flex items-center gap-1.5">
-                            <Tooltip label={r.kind === "task" ? "งาน Kanban" : "บันทึกรายวัน"}>
-                              <span style={{ fontSize: "0.8rem", cursor: "default" }}>{r.kind === "task" ? "📋" : "✍️"}</span>
+                        <td style={{ minWidth: 180 }}>
+                          <span className="inline-flex items-start gap-2" style={{ fontWeight: 700, color: cancelled ? "var(--wt-muted)" : "var(--wt-text)" }}>
+                            <Tooltip label={kindLabel} wrapperStyle={{ flexShrink: 0, lineHeight: 0, marginTop: 2 }}>
+                              <KindIcon size={16} aria-hidden style={{ color: "var(--wt-muted)" }} />
                             </Tooltip>
-                            {r.title}
+                            <span><span className="sr-only">{kindLabel}: </span>{r.title}</span>
                           </span>
                         </td>
-                        <td className="py-3 pr-3" style={{ fontSize: "0.8rem", color: "var(--wt-muted)", borderBottom: "1px solid var(--wt-soft2)", maxWidth: 320 }}>
+                        <td style={{ color: "var(--wt-muted)", maxWidth: 320 }}>
                           {r.description
                             ? <Tooltip label={r.description} wrapperStyle={{ display: "block" }}><span className="line-clamp-2" style={{ cursor: "default" }}>{r.description}</span></Tooltip>
-                            : <span>-</span>}
+                            : <span aria-label="ไม่มีรายละเอียด">-</span>}
                         </td>
-                        <td className="py-3 pr-3" style={{ borderBottom: "1px solid var(--wt-soft2)", whiteSpace: "nowrap" }}>
-                          {r.status === CANCELLED ? (
-                            <Tooltip label={r.cancelReason ? `เหตุผล: ${r.cancelReason}` : "ไม่ได้ระบุเหตุผล"}>
-                              <span className="inline-block px-2.5 py-1 rounded-full" style={{ background: r.status.bg, color: r.status.color, fontSize: "0.72rem", fontWeight: 800, cursor: "default" }}>
-                                {r.status.emoji} {r.status.label}
-                              </span>
-                            </Tooltip>
-                          ) : (
-                            <span className="inline-block px-2.5 py-1 rounded-full" style={{ background: r.status.bg, color: r.status.color, fontSize: "0.72rem", fontWeight: 800 }}>
-                              {r.status.emoji} {r.status.label}
-                            </span>
-                          )}
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {cancelled
+                            ? <Tooltip label={r.cancelReason ? `เหตุผล: ${r.cancelReason}` : "ไม่ได้ระบุเหตุผล"}>{badge}</Tooltip>
+                            : badge}
                         </td>
-                        <td className="py-3 pr-3" style={{ fontSize: "0.8rem", fontWeight: 800, color: r.hours > 0 ? "#7c3aed" : "var(--wt-muted)", whiteSpace: "nowrap", borderBottom: "1px solid var(--wt-soft2)" }}>{r.hours > 0 ? `${r.hours} ชม.` : "-"}</td>
-                        <td className="py-3 pr-3" style={{ fontSize: "0.78rem", color: "var(--wt-muted)", whiteSpace: "nowrap", borderBottom: "1px solid var(--wt-soft2)" }}>{fmtDate(r.created)}</td>
-                        <td className="py-3" style={{ fontSize: "0.78rem", color: "var(--wt-muted)", whiteSpace: "nowrap", borderBottom: "1px solid var(--wt-soft2)" }}>{fmtDateTime(r.updated)}</td>
+                        <td className="wt-num" style={{ fontWeight: 800, color: r.hours > 0 && !(cancelled && r.kind === "log") ? "var(--wt-text)" : "var(--wt-muted)" }}>
+                          {r.hours > 0 ? `${fmtHours(r.hours)} ชม.` : "-"}
+                        </td>
+                        <td style={{ color: "var(--wt-muted)", whiteSpace: "nowrap" }}>{fmtDate(r.created)}</td>
+                        <td style={{ color: "var(--wt-muted)", whiteSpace: "nowrap" }}>{fmtDateTime(r.updated)}</td>
                       </tr>
                     );
                   })}
@@ -265,25 +270,25 @@ export default function ProjectTasksPage() {
             </div>
 
             {/* Pagination */}
-            <div className="flex items-center justify-between gap-3 flex-wrap mt-4">
-              <span style={{ fontSize: "0.76rem", color: "var(--wt-muted)" }}>
+            <nav aria-label="เปลี่ยนหน้า" className="flex items-center justify-between gap-3 flex-wrap mt-4 pt-4" style={{ borderTop: "1px solid var(--wt-border)" }}>
+              <span style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)" }}>
                 แสดง {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, filtered.length)} จาก {filtered.length} รายการ
               </span>
-              <div className="flex items-center gap-1.5">
-                <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={current === 1} aria-label="หน้าก่อนหน้า"
-                  className="p-2 rounded-xl transition-colors" style={{ border: "1px solid var(--wt-border)", color: "var(--wt-text)", opacity: current === 1 ? 0.4 : 1, cursor: current === 1 ? "not-allowed" : "pointer" }}>
-                  <ChevronLeft size={16} />
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={current === 1} aria-label="หน้าก่อนหน้า" className="wt-icon-btn">
+                  <ChevronLeft size={18} aria-hidden />
                 </button>
-                <span style={{ fontSize: "0.8rem", fontWeight: 800, color: "var(--wt-text)", padding: "0 0.5rem" }}>{current} / {pageCount}</span>
-                <button onClick={() => setPage(p => Math.min(pageCount, p + 1))} disabled={current === pageCount} aria-label="หน้าถัดไป"
-                  className="p-2 rounded-xl transition-colors" style={{ border: "1px solid var(--wt-border)", color: "var(--wt-text)", opacity: current === pageCount ? 0.4 : 1, cursor: current === pageCount ? "not-allowed" : "pointer" }}>
-                  <ChevronRight size={16} />
+                <span aria-live="polite" className="tabular-nums" style={{ fontSize: "var(--wt-text-sm)", fontWeight: 800, color: "var(--wt-text)", padding: "0 0.5rem", whiteSpace: "nowrap" }}>
+                  หน้า {current} / {pageCount}
+                </span>
+                <button type="button" onClick={() => setPage(p => Math.min(pageCount, p + 1))} disabled={current === pageCount} aria-label="หน้าถัดไป" className="wt-icon-btn">
+                  <ChevronRight size={18} aria-hidden />
                 </button>
               </div>
-            </div>
+            </nav>
           </>
         )}
-      </div>
+      </section>
     </div>
   );
 }

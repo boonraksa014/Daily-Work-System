@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { CircleHelp, TriangleAlert } from "lucide-react";
 
 interface ConfirmOptions {
   title: string;
@@ -32,7 +33,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     if (!state) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close(false);
-      if (e.key === "Enter") close(true);
+      // Enter บนปุ่มที่โฟกัสอยู่ให้ปุ่มนั้นทำงานเอง (กัน Enter บน "ยกเลิก" กลายเป็นยืนยัน)
+      if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) close(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -45,36 +47,24 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmContext.Provider value={confirm}>
       {children}
       {state && opts && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-          style={{ background: "rgba(45,31,110,0.4)", backdropFilter: "blur(6px)" }}
-          onClick={() => close(false)}>
-          <div role="alertdialog" aria-modal="true" aria-label={opts.title} onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white rounded-2xl p-6"
-            style={{ border: "2px solid var(--wt-border)", boxShadow: "0 16px 50px rgba(45,31,110,0.25)", animation: "wt-pop-in 0.14s cubic-bezier(0.22,1,0.36,1)" }}>
+        <div className="wt-scrim" onClick={() => close(false)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby={opts.message ? "confirm-message" : undefined}
+            onClick={(e) => e.stopPropagation()} className="wt-dialog">
             <div className="flex items-start gap-3">
-              <span className="inline-flex items-center justify-center rounded-xl shrink-0"
-                style={{ width: 40, height: 40, fontSize: "1.2rem", background: danger ? "#fff1f2" : "var(--wt-soft2)" }}>
-                {danger ? "⚠️" : "❓"}
+              <span className={`wt-dialog-icon${danger ? " wt-dialog-icon--danger" : ""}`}>
+                {danger ? <TriangleAlert size={20} aria-hidden /> : <CircleHelp size={20} aria-hidden />}
               </span>
-              <div className="min-w-0">
-                <p style={{ fontSize: "0.98rem", fontWeight: 800, color: "var(--wt-text)" }}>{opts.title}</p>
-                {opts.message && <p className="mt-1" style={{ fontSize: "0.84rem", color: "var(--wt-muted)", lineHeight: 1.5 }}>{opts.message}</p>}
+              <div className="min-w-0 pt-0.5">
+                <p id="confirm-title" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-text)", lineHeight: 1.4 }}>{opts.title}</p>
+                {opts.message && <p id="confirm-message" className="mt-1" style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)", lineHeight: 1.6 }}>{opts.message}</p>}
               </div>
             </div>
 
-            <div className="flex gap-3 mt-5">
-              <button type="button" onClick={() => close(false)} className="flex-1 py-2.5 rounded-xl transition-colors"
-                style={{ border: "2px solid var(--wt-border)", color: "var(--wt-muted)", fontSize: "0.88rem", fontWeight: 700, background: "transparent" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--wt-soft2)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
+            <div className="flex gap-3 mt-6">
+              <button type="button" onClick={() => close(false)} className="wt-btn wt-btn--outline flex-1">
                 {opts.cancelLabel ?? "ยกเลิก"}
               </button>
-              <button type="button" autoFocus onClick={() => close(true)} className="flex-1 py-2.5 rounded-xl transition-opacity"
-                style={{
-                  color: "#fff", fontSize: "0.88rem", fontWeight: 800, border: "none",
-                  background: danger ? "linear-gradient(135deg, #e11d48, #fb7185)" : "linear-gradient(135deg, #7c3aed, #a855f7)",
-                  boxShadow: danger ? "0 4px 14px rgba(225,29,72,0.35)" : "0 4px 14px rgba(124,58,237,0.35)",
-                }}>
+              <button type="button" autoFocus onClick={() => close(true)} className={`wt-btn flex-1 ${danger ? "wt-btn--danger" : "wt-btn--primary"}`}>
                 {opts.confirmLabel ?? "ยืนยัน"}
               </button>
             </div>

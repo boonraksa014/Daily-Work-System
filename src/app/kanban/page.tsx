@@ -30,7 +30,7 @@ export default function KanbanPage() {
 
   // คอลัมน์ต้องสูงเต็มพื้นที่เพื่อให้ scroll ภายในการ์ดทำงาน (หัก header + padding)
   return (
-    <div style={{ height: "calc(100vh - 114px)" }}>
+    <div style={{ height: "calc(100vh - 105px)" }}>
       <KanbanBoard tasks={tasks} onTasksChange={setTasks} onDeleteTask={removeTask}
         availableTags={activeTags} availableProjects={projects} availableCategories={categories} logEntries={logEntries} onLogTime={handleLogTime} onUpdateLogHours={handleUpdateLogHours} onSetTaskLogsDone={handleSetTaskLogsDone} />
     </div>

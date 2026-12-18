@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskFlow Design System</title>
+<!-- Real tokens + component classes from the app, so this page can't drift from the code. -->
+<link rel="stylesheet" href="../../src/styles/fonts.css">
+<link rel="stylesheet" href="../../src/styles/theme.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; }
+  button { font: inherit; border: 0; background: none; cursor: pointer; }
+  a { text-decoration: none; }
+  body { background: var(--wt-page); color: var(--wt-text); font-family: var(--wt-font); line-height: 1.6; font-size: 15px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 24px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 40px; height: 40px; object-fit: contain; }
+  .wordmark { font-weight: 900; font-size: 1.35rem; letter-spacing: -0.015em; line-height: 1; }
+  h2.sec { font-size: var(--wt-text-md); font-weight: 800; margin-bottom: 12px; }
+  .hint { font-size: var(--wt-text-sm); color: var(--wt-muted); }
+
+  /* mock shell */
+  .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 420px; border: 1px solid var(--wt-border); border-radius: var(--wt-r-xl); overflow: hidden; background: var(--wt-page); }
+  .side { background: var(--wt-card); border-right: 1px solid var(--wt-border); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .side .brand { padding: 0 8px 16px; }
+  .side .brand img { width: 30px; height: 30px; }
+  .side .wordmark { font-size: 0.94rem; }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .hdr { min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--wt-card); border-bottom: 1px solid var(--wt-border); }
+  .tile { width: 36px; height: 36px; border-radius: var(--wt-r-md); background: var(--wt-brand-soft); color: var(--wt-brand-ink); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .datechip { height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: var(--wt-r-md); background: var(--wt-soft2); color: var(--wt-brand-ink); font-size: var(--wt-text-sm); font-weight: 700; }
+  .content { padding: 20px; display: grid; gap: 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: var(--wt-text-xs); font-weight: 700; color: var(--wt-muted); padding: 0 12px 10px 0; border-bottom: 1px solid var(--wt-border); white-space: nowrap; }
+  td { font-size: var(--wt-text-sm); padding: 10px 12px 10px 0; border-bottom: 1px solid var(--wt-soft2); }
+  tbody tr:hover { background: var(--wt-soft2); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+
+  /* swatches */
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .sw { border: 1px solid var(--wt-border); border-radius: var(--wt-r-md); overflow: hidden; background: var(--wt-card); }
+  .sw .chip { height: 56px; }
+  .sw p { padding: 8px 10px; font-size: var(--wt-text-xs); }
+  .sw code { font-size: 11.5px; color: var(--wt-muted); }
+  .status { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .st { border: 1px solid var(--wt-border); border-radius: var(--wt-r-md); background: var(--wt-card); padding: 12px; display: grid; gap: 8px; }
+  .st .row { display: flex; gap: 6px; }
+  .st .row span { flex: 1; height: 28px; border-radius: 6px; }
+  .type div { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--wt-soft2); }
+  .type code { width: 128px; flex-shrink: 0; font-size: var(--wt-text-xs); color: var(--wt-muted); }
+  .row-wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .gradbar { height: 40px; border-radius: var(--wt-r-md); background: var(--wt-brand-gradient); }
+
+  @media (max-width: 760px) {
+    .shell { grid-template-columns: 1fr; }
+    .side { border-right: 0; border-bottom: 1px solid var(--wt-border); }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">
+      <img src="../../public/logo.png" alt="">
+      <div>
+        <div class="wordmark"><span style="color:var(--wt-text)">Task</span><span style="color:var(--wt-wordmark-accent)">Flow</span></div>
+        <div class="hint">Design System · ตัวอย่างจาก token จริงใน src/styles/theme.css</div>
+      </div>
+    </div>
+    <button class="wt-btn wt-btn--secondary" id="theme" type="button"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg><span>โหมดมืด</span></button>
+  </div>
+
+  <!-- 1. App shell -->
+  <section>
+    <h2 class="sec">โครงแอป: แถบข้างและ header</h2>
+    <div class="shell">
+      <aside class="side">
+        <div class="brand"><img src="../../public/logo.png" alt=""><span class="wordmark"><span style="color:var(--wt-text)">Task</span><span style="color:var(--wt-wordmark-accent)">Flow</span></span></div>
+        <a class="wt-nav-item" href="#"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-dashboard" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg><span>ภาพรวม</span></a>
+        <a class="wt-nav-item" href="#"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-kanban" aria-hidden="true"><path d="M6 5v11"></path><path d="M12 5v6"></path><path d="M18 5v14"></path></svg><span>Kanban</span></a>
+        <a class="wt-nav-item" href="#"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-notebook-pen" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"></path><path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path></svg><span>บันทึกรายวัน</span></a>
+        <a class="wt-nav-item" href="#"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-column" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path></svg><span>รายงาน</span></a>
+        <a class="wt-nav-item" href="#" aria-current="page"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg><span>งานตามโปรเจกต์</span></a>
+        <button class="wt-nav-item" type="button"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg><span>ตั้งค่า</span><span style="margin-left:auto;display:inline-flex"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></button>
+      </aside>
+      <div class="main">
+        <div class="hdr">
+          <span class="tile"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg></span>
+          <span style="font-size:var(--wt-text-md);font-weight:800">งานตามโปรเจกต์</span>
+          <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
+            <button class="wt-icon-btn" type="button" aria-label="สลับโหมด"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg></button>
+            <span class="datechip hide-sm"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-calendar-days" aria-hidden="true"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M3 10h18"></path><path d="M8 14h.01"></path><path d="M12 14h.01"></path><path d="M16 14h.01"></path><path d="M8 18h.01"></path><path d="M12 18h.01"></path><path d="M16 18h.01"></path></svg>18 ธ.ค.</span>
+          </span>
+        </div>
+        <div class="content">
+          <div class="wt-card">
+            <div class="row-wrap" style="margin-bottom:12px">
+              <button class="wt-chip" aria-pressed="true" type="button"><span class="dot" style="background:#f97316;margin:0"></span>CRM Talasale</button>
+              <button class="wt-chip" aria-pressed="false" type="button"><span class="dot" style="background:#22c55e;margin:0"></span>Wecomm</button>
+              <button class="wt-chip" aria-pressed="false" type="button"><span class="dot" style="background:#1e1b4b;margin:0"></span>Wesent</button>
+            </div>
+            <div style="overflow-x:auto">
+              <table>
+                <thead><tr><th>โปรเจกต์</th><th>หัวข้องาน</th><th>สถานะงาน</th><th>ชั่วโมง</th><th>อัปเดตล่าสุด</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="dot" style="background:#f97316"></span>CRM Talasale</td><td style="font-weight:700">02_Click2Call_UXUI_Screen_Spec</td><td><span class="wt-badge wt-badge--done"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>เสร็จสิ้น</span></td><td style="font-weight:800;color:var(--wt-brand-ink)">3 ชม.</td><td style="color:var(--wt-muted)">24 พ.ย. 69</td></tr>
+                  <tr><td><span class="dot" style="background:#22c55e"></span>Wecomm</td><td style="font-weight:700">เพิ่มเกณฑ์ส่วนลด Loyalty</td><td><span class="wt-badge wt-badge--prog"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>กำลังดำเนินการ</span></td><td style="font-weight:800;color:var(--wt-brand-ink)">1 ชม.</td><td style="color:var(--wt-muted)">20 พ.ย. 69</td></tr>
+                  <tr><td><span class="dot" style="background:#1e1b4b"></span>Wesent</td><td style="font-weight:700">Master สินค้า ปรับ Popup แจ้งผล</td><td><span class="wt-badge wt-badge--todo"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-todo" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"></rect><path d="m3 17 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg>รอดำเนินการ</span></td><td style="color:var(--wt-muted)">-</td><td style="color:var(--wt-muted)">20 พ.ย. 69</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Brand -->
+  <section class="wt-card">
+    <h2 class="sec">สีแบรนด์</h2>
+    <div class="grid">
+      <div class="sw"><div class="chip" style="background:var(--wt-brand)"></div><p><b>brand</b><br><code>--wt-brand</code></p></div>
+      <div class="sw"><div class="chip" style="background:var(--wt-brand-strong)"></div><p><b>brand-strong</b><br><code>--wt-brand-strong</code></p></div>
+      <div class="sw"><div class="chip" style="background:var(--wt-brand-soft)"></div><p><b>brand-soft</b><br><code>--wt-brand-soft</code></p></div>
+      <div class="sw"><div class="chip" style="background:var(--wt-brand-ink)"></div><p><b>brand-ink</b><br><code>--wt-brand-ink</code></p></div>
+      <div class="sw"><div class="chip" style="background:var(--wt-wordmark-accent)"></div><p><b>wordmark</b><br><code>--wt-wordmark-accent</code></p></div>
+    </div>
+    <p class="hint" style="margin:14px 0 8px">Gradient ของโลโก้: ใช้กับโลโก้ และพื้นที่ hero ได้ไม่เกิน 1 จุดต่อหน้า</p>
+    <div class="gradbar"></div>
+  </section>
+
+  <!-- 3. Status -->
+  <section class="wt-card">
+    <h2 class="sec">สีสถานะ (จากจุด 3 สีในโลโก้)</h2>
+    <p class="hint" style="margin-bottom:12px">ช่องสีเรียงตาม solid · soft · ink · line ป้ายสถานะต้องมีไอคอนและข้อความเสมอ</p>
+    <div class="status">
+      <div class="st"><span class="wt-badge wt-badge--todo" style="justify-self:start"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-todo" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"></rect><path d="m3 17 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg>รอดำเนินการ</span><div class="row"><span style="background:var(--wt-todo)"></span><span style="background:var(--wt-todo-soft);border:1px solid var(--wt-border)"></span><span style="background:var(--wt-todo-ink)"></span><span style="background:var(--wt-todo-line)"></span></div><code class="hint">--wt-todo-*</code></div>
+      <div class="st"><span class="wt-badge wt-badge--prog" style="justify-self:start"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>กำลังดำเนินการ</span><div class="row"><span style="background:var(--wt-prog)"></span><span style="background:var(--wt-prog-soft);border:1px solid var(--wt-border)"></span><span style="background:var(--wt-prog-ink)"></span><span style="background:var(--wt-prog-line)"></span></div><code class="hint">--wt-prog-*</code></div>
+      <div class="st"><span class="wt-badge wt-badge--done" style="justify-self:start"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>เสร็จสิ้น</span><div class="row"><span style="background:var(--wt-done)"></span><span style="background:var(--wt-done-soft);border:1px solid var(--wt-border)"></span><span style="background:var(--wt-done-ink)"></span><span style="background:var(--wt-done-line)"></span></div><code class="hint">--wt-done-*</code></div>
+      <div class="st"><span class="wt-badge wt-badge--pending" style="justify-self:start"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-hourglass" aria-hidden="true"><path d="M5 22h14"></path><path d="M5 2h14"></path><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"></path><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>ค้าง</span><div class="row"><span style="background:var(--wt-pending)"></span><span style="background:var(--wt-pending-soft);border:1px solid var(--wt-border)"></span><span style="background:var(--wt-pending-ink)"></span><span style="background:var(--wt-pending-line)"></span></div><code class="hint">--wt-pending-*</code></div>
+      <div class="st"><span class="wt-badge wt-badge--danger" style="justify-self:start"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ban" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m4.9 4.9 14.2 14.2"></path></svg>ยกเลิก</span><div class="row"><span style="background:var(--wt-danger)"></span><span style="background:var(--wt-danger-soft);border:1px solid var(--wt-border)"></span><span style="background:var(--wt-danger-ink)"></span><span style="background:var(--wt-danger-line)"></span></div><code class="hint">--wt-danger-*</code></div>
+    </div>
+  </section>
+
+  <!-- 4. Type -->
+  <section class="wt-card type">
+    <h2 class="sec">ตัวอักษร: Nunito + Noto Sans Thai Looped</h2>
+    <div><code>--wt-text-2xl 36</code><span style="font-size:var(--wt-text-2xl);font-weight:800;line-height:1.2">128 ชม.</span></div>
+    <div><code>--wt-text-xl 26</code><span style="font-size:var(--wt-text-xl);font-weight:800;line-height:1.2">348 งาน</span></div>
+    <div><code>--wt-text-lg 20</code><span style="font-size:var(--wt-text-lg);font-weight:800;line-height:1.3">งานตามโปรเจกต์</span></div>
+    <div><code>--wt-text-md 16</code><span style="font-size:var(--wt-text-md);font-weight:800">บันทึกงานประจำวัน · Daily Log</span></div>
+    <div><code>--wt-text-base 14</code><span style="font-size:var(--wt-text-base)">ปรับแก้ไข Popup แจ้งผลการซิงก์ข้อมูลสินค้า ให้รองรับ 2 ภาษา</span></div>
+    <div><code>--wt-text-sm 13</code><span style="font-size:var(--wt-text-sm);color:var(--wt-muted)">งาน Kanban + บันทึกรายวัน แยกตามโปรเจกต์ · 384 รายการ</span></div>
+    <div><code>--wt-text-xs 12</code><span style="font-size:var(--wt-text-xs);color:var(--wt-muted);font-weight:700">หัวตาราง · ป้ายสถานะ (ขั้นต่ำ)</span></div>
+  </section>
+
+  <!-- 5. Controls -->
+  <section class="wt-card">
+    <h2 class="sec">ปุ่ม ชิป และ input</h2>
+    <div class="row-wrap" style="margin-bottom:14px">
+      <button class="wt-btn wt-btn--primary" type="button"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>เพิ่มงาน</button>
+      <button class="wt-btn wt-btn--secondary" type="button">ส่งออก Excel</button>
+      <button class="wt-btn wt-btn--ghost" type="button">ยกเลิก</button>
+      <button class="wt-btn wt-btn--danger" type="button"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash2 lucide-trash-2" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg>ลบงาน</button>
+      <button class="wt-btn wt-btn--primary" type="button" disabled>ปิดใช้งาน</button>
+      <button class="wt-btn wt-btn--primary wt-btn--sm" type="button">ปุ่มเล็ก</button>
+    </div>
+    <div class="row-wrap" style="margin-bottom:14px">
+      <button class="wt-chip" aria-pressed="true" type="button">7 วัน</button>
+      <button class="wt-chip" aria-pressed="false" type="button">30 วัน</button>
+      <button class="wt-chip" aria-pressed="false" type="button">3 เดือน</button>
+    </div>
+    <div style="position:relative;max-width:360px">
+      <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--wt-muted);display:inline-flex"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></span>
+      <input class="wt-input" style="padding-left:36px" placeholder="ค้นหาหัวข้อ / รายละเอียดงาน..." aria-label="ค้นหา">
+    </div>
+  </section>
+</div>
+<script>
+  // ?dark or #dark opens in dark mode (used for screenshots); the button toggles.
+  const html = document.documentElement, btn = document.getElementById('theme');
+  const set = (d) => { html.classList.toggle('dark', d); btn.querySelector('span').textContent = d ? 'โหมดสว่าง' : 'โหมดมืด'; };
+  set(location.hash === '#dark' || location.search.includes('dark'));
+  btn.addEventListener('click', () => set(!html.classList.contains('dark')));
+</script>
+</body>
+</html>

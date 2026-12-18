@@ -1,17 +1,32 @@
 "use client";
 
-import { BookOpen, Zap, Target } from "lucide-react";
+// หน้าภาพรวม — สไตล์ตาม design-system/taskflow/MASTER.md
+// hero ใช้สีไล่ของโลโก้ (จุดเดียวต่อหน้า), ที่เหลือใช้ token --wt-* และคลาส .wt-*
+
+import {
+  ChevronRight, CircleCheck, Clock, Hourglass, Kanban, ListTodo, Moon, NotebookPen, Plus, Sun, Sunrise, Target, Timer,
+  type LucideIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import type { Task } from "@/components/KanbanBoard";
 import type { LogEntry } from "@/components/DailyLog";
 import type { View } from "@/types";
 import { todayStr } from "@/lib/date";
+import { fmtHours } from "@/lib/format";
+import { EmptyState, SectionHead } from "@/components/Section";
 
-function greeting() {
+function greeting(): { text: string; icon: LucideIcon } {
   const h = new Date().getHours();
-  if (h < 12) return { text: "อรุณสวัสดิ์", emoji: "🌤️" };
-  if (h < 17) return { text: "สวัสดีตอนบ่าย", emoji: "☀️" };
-  return { text: "สวัสดีตอนเย็น", emoji: "🌙" };
+  if (h < 12) return { text: "อรุณสวัสดิ์", icon: Sunrise };
+  if (h < 17) return { text: "สวัสดีตอนบ่าย", icon: Sun };
+  return { text: "สวัสดีตอนเย็น", icon: Moon };
 }
+
+
+type Tone = "brand" | "todo" | "prog" | "done" | "pending" | "danger";
+const tileClass = (tone: Tone, sm = false) => `wt-icon-tile${sm ? " wt-icon-tile--sm" : ""}${tone === "brand" ? "" : ` wt-icon-tile--${tone}`}`;
+
+const PRIORITY_LABEL: Record<Task["priority"], string> = { high: "สูง", medium: "กลาง", low: "ต่ำ" };
 
 interface DashboardViewProps {
   tasks: Task[];
@@ -21,194 +36,196 @@ interface DashboardViewProps {
 
 export function DashboardView({ tasks, logEntries, onNavigate }: DashboardViewProps) {
   const today = todayStr();
-  const todayLogs = logEntries.filter(e => e.date === today);
-  // งานที่ "สำเร็จ" วันนี้ (ติ๊กเสร็จ + ไม่ถูกยกเลิก) — ใช้คิดชั่วโมงที่ทำเสร็จ
-  const doneToday = todayLogs.filter(e => e.done && !e.cancelledAt);
-  const todayHours = doneToday.reduce((s, e) => s + e.hours, 0);
+  // งาน/บันทึกที่ถูกยกเลิกไม่นับในภาพรวม (กรองแค่ตอนแสดงผล ข้อมูลจริงไม่ถูกแก้)
+  // — ตรงกับ Kanban ที่ซ่อนงานยกเลิกไว้เป็นค่าเริ่มต้น
+  const activeTasks = tasks.filter(t => !t.cancelledAt);
+  const todayLogs = logEntries.filter(e => e.date === today && !e.cancelledAt);
+  // งานที่ "สำเร็จ" วันนี้ — ใช้คิดชั่วโมงที่ทำเสร็จ
+  const doneToday = todayLogs.filter(e => e.done);
+  const todayHours = fmtHours(doneToday.reduce((s, e) => s + e.hours, 0));
   const todayDone = doneToday.length;
-  const inProgress = tasks.filter(t => t.status === "inprogress").length;
-  const doneTasks = tasks.filter(t => t.status === "done").length;
+  const inProgress = activeTasks.filter(t => t.status === "inprogress").length;
+  const doneTasks = activeTasks.filter(t => t.status === "done").length;
+  const openTasks = activeTasks.filter(t => t.status !== "done");
   const greet = greeting();
+  const GreetIcon = greet.icon;
+  const progress = activeTasks.length > 0 ? doneTasks / activeTasks.length : 0;
 
-  const QUICK_STATS = [
-    { emoji: "📋", label: "งานวันนี้",      value: todayLogs.length, unit: "รายการ", accent: "#7c3aed", chip: "#ede9fe", nav: "log" as View },
-    { emoji: "✅", label: "เสร็จแล้ววันนี้", value: todayDone,         unit: "รายการ", accent: "#059669", chip: "#d1fae5", nav: "log" as View },
-    { emoji: "⏱️", label: "ชม. ที่ทำเสร็จ", value: todayHours,        unit: "ชม.",   accent: "#d97706", chip: "#fef3c7", nav: "log" as View },
-    { emoji: "⚡", label: "กำลังดำเนินการ", value: inProgress,        unit: "งาน",   accent: "#0369a1", chip: "#e0f2fe", nav: "kanban" as View },
+  const QUICK_STATS: { icon: LucideIcon; tone: Tone; label: string; value: number; unit: string; nav: View }[] = [
+    { icon: NotebookPen, tone: "brand", label: "งานวันนี้",      value: todayLogs.length, unit: "รายการ", nav: "log" },
+    { icon: CircleCheck, tone: "done",  label: "เสร็จแล้ววันนี้", value: todayDone,        unit: "รายการ", nav: "log" },
+    { icon: Timer,       tone: "brand", label: "ชม. ที่ทำเสร็จ", value: todayHours,       unit: "ชม.",   nav: "log" },
+    { icon: Clock,       tone: "prog",  label: "กำลังดำเนินการ", value: inProgress,       unit: "งาน",   nav: "kanban" },
   ];
+
+  const BOARD = [
+    { label: "รอดำเนินการ",    count: activeTasks.filter(t => t.status === "todo").length, key: "todo", icon: ListTodo },
+    { label: "กำลังดำเนินการ", count: inProgress,                                      key: "prog", icon: Clock },
+    { label: "เสร็จสิ้น",      count: doneTasks,                                       key: "done", icon: CircleCheck },
+  ] as const;
 
   return (
     <div className="space-y-5">
-      {/* Hero welcome */}
-      <div className="rounded-3xl overflow-hidden relative" style={{ background: "linear-gradient(135deg, #7c3aed 0%, #a855f7 40%, #ec4899 70%, #fb923c 100%)", boxShadow: "0 12px 40px rgba(124,58,237,0.4)" }}>
-        {/* Decorative circles */}
-        <div className="absolute" style={{ width: 200, height: 200, borderRadius: "50%", background: "rgba(255,255,255,0.08)", top: -60, right: -40 }} />
-        <div className="absolute" style={{ width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,0.06)", bottom: -30, left: 60 }} />
-        <div className="px-6 py-7 relative">
-          <div className="flex items-start justify-between">
-            <div>
-              <p style={{ fontSize: "0.82rem", color: "rgba(255,255,255,0.75)", fontWeight: 600 }}>
+      {/* Hero — the one gradient surface on this page */}
+      <section aria-labelledby="dash-greeting" className="relative overflow-hidden"
+        style={{ background: "var(--wt-brand-gradient)", borderRadius: "var(--wt-r-xl)", boxShadow: "var(--wt-shadow-brand)" }}>
+        <div aria-hidden className="absolute" style={{ width: 220, height: 220, borderRadius: "50%", background: "rgba(255,255,255,0.08)", top: -70, right: -50 }} />
+        <div aria-hidden className="absolute" style={{ width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,0.06)", bottom: -40, left: 80 }} />
+        <div className="relative px-6 py-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p style={{ fontSize: "var(--wt-text-sm)", color: "#fff", opacity: 0.92, fontWeight: 600 }}>
                 {new Date().toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
               </p>
-              <h1 style={{ fontSize: "1.7rem", fontWeight: 900, color: "white", marginTop: 4, lineHeight: 1.2 }}>
-                {greet.emoji} {greet.text}!
+              <h1 id="dash-greeting" style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, color: "#fff", marginTop: 4, lineHeight: 1.25 }}>
+                {greet.text}!
               </h1>
-              <p style={{ fontSize: "0.9rem", color: "rgba(255,255,255,0.85)", marginTop: 6, fontWeight: 600 }}>
-                คุณมี <span className="px-1.5 py-0.5 rounded-lg" style={{ background: "rgba(255,255,255,0.25)" }}>{inProgress} งาน</span> ที่กำลังดำเนินการอยู่
+              <p style={{ fontSize: "var(--wt-text-base)", color: "#fff", marginTop: 6, fontWeight: 600 }}>
+                คุณมี <span className="px-1.5 py-0.5" style={{ background: "rgba(255,255,255,0.22)", borderRadius: "var(--wt-r-sm)", fontWeight: 800 }}>{inProgress} งาน</span> ที่กำลังดำเนินการอยู่
               </p>
             </div>
-            <div style={{ fontSize: "3rem", opacity: 0.9 }}>{greet.emoji}</div>
+            <span aria-hidden className="hidden sm:flex items-center justify-center shrink-0"
+              style={{ width: 64, height: 64, borderRadius: "50%", background: "rgba(255,255,255,0.16)", color: "#fff" }}>
+              <GreetIcon size={30} strokeWidth={1.75} />
+            </span>
           </div>
 
-          {/* Mini progress */}
+          {/* Overall progress */}
           <div className="mt-5 flex items-center gap-3">
-            <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.2)" }}>
-              <div className="h-full w-full rounded-full" style={{ transform: `scaleX(${tasks.length > 0 ? doneTasks / tasks.length : 0})`, transformOrigin: "left", background: "rgba(255,255,255,0.9)", transition: "transform 0.8s cubic-bezier(0.22,1,0.36,1)" }} />
+            <div role="progressbar" aria-label="งานที่เสร็จแล้วจากทั้งหมด" aria-valuemin={0} aria-valuemax={activeTasks.length} aria-valuenow={doneTasks}
+              className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.22)" }}>
+              <div className="h-full w-full rounded-full" style={{ transform: `scaleX(${progress})`, transformOrigin: "left", background: "#fff", transition: "transform var(--wt-dur-slow) var(--wt-ease)" }} />
             </div>
-            <span style={{ fontSize: "0.78rem", color: "rgba(255,255,255,0.9)", fontWeight: 800, whiteSpace: "nowrap" }}>
-              {doneTasks}/{tasks.length} งาน
+            <span style={{ fontSize: "var(--wt-text-sm)", color: "#fff", fontWeight: 800, whiteSpace: "nowrap" }}>
+              เสร็จ {doneTasks}/{activeTasks.length} งาน
             </span>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Quick stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {QUICK_STATS.map(s => (
-          <button key={s.label} onClick={() => onNavigate(s.nav)}
-            className="text-left rounded-2xl p-4 bg-white transition-all"
-            style={{ border: "1px solid var(--wt-border)", boxShadow: "0 1px 3px rgba(76,29,149,0.06)" }}
-            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = "translateY(-3px)"; (e.currentTarget as HTMLElement).style.boxShadow = "0 10px 24px rgba(76,29,149,0.12)"; }}
-            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = "translateY(0)"; (e.currentTarget as HTMLElement).style.boxShadow = "0 1px 3px rgba(76,29,149,0.06)"; }}>
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl" style={{ background: s.accent + "22", fontSize: "1rem" }}>{s.emoji}</span>
-            <p style={{ fontSize: "1.9rem", fontWeight: 800, lineHeight: 1.1, marginTop: 8, color: s.accent }}>{s.value}</p>
-            <p style={{ fontSize: "0.72rem", color: "var(--wt-muted)", fontWeight: 600, marginTop: 2 }}>{s.label} · {s.unit}</p>
-          </button>
-        ))}
+        {QUICK_STATS.map(s => {
+          const Icon = s.icon;
+          return (
+            <button key={s.label} type="button" onClick={() => onNavigate(s.nav)} className="wt-card wt-card--link">
+              <div className="flex items-center justify-between">
+                <span className={tileClass(s.tone)}><Icon size={18} aria-hidden /></span>
+                <ChevronRight size={16} aria-hidden className="wt-card-arrow" />
+              </div>
+              <p className="mt-3" style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, lineHeight: 1.1, color: "var(--wt-text)" }}>
+                {s.value} <span style={{ fontSize: "var(--wt-text-sm)", fontWeight: 600, color: "var(--wt-muted)" }}>{s.unit}</span>
+              </p>
+              <p className="mt-1" style={{ fontSize: "var(--wt-text-sm)", fontWeight: 600, color: "var(--wt-muted)" }}>{s.label}</p>
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Active tasks */}
-        <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #0369a1, #38bdf8)" }}>
-                <Zap size={14} style={{ color: "white" }} />
-              </div>
-              <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>งานที่กำลังดำเนินการ</p>
-            </div>
-            <button onClick={() => onNavigate("kanban")}
-              style={{ fontSize: "0.75rem", fontWeight: 700, color: "#7c3aed" }}
-              className="hover:underline">ดูทั้งหมด →</button>
-          </div>
-          <div className="space-y-2">
-            {tasks.filter(t => t.status !== "done").length === 0 && (
-              <div className="text-center py-8">
-                {tasks.length === 0 ? (
-                  <>
-                    <span style={{ fontSize: "2rem" }}>🗂️</span>
-                    <p style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--wt-text)", marginTop: 8 }}>ยังไม่มีงาน</p>
-                    <button onClick={() => onNavigate("kanban")} className="mt-2 px-4 py-2 rounded-xl"
-                      style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "white", fontSize: "0.78rem", fontWeight: 800, border: "none" }}>
-                      เพิ่มงานแรก
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span style={{ fontSize: "2rem" }}>🎉</span>
-                    <p style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--wt-text)", marginTop: 8 }}>เสร็จหมดแล้ว!</p>
-                  </>
-                )}
-              </div>
-            )}
-            {tasks.filter(t => t.status !== "done").slice(0, 5).map(task => (
-              <div key={task.id} className="flex items-center gap-3 py-2.5 px-3 rounded-xl transition"
-                style={{ background: task.status === "inprogress" ? "var(--wt-tint-orange)" : "var(--wt-tint-blue)" }}
-                onMouseEnter={e => (e.currentTarget.style.transform = "translateX(4px)")}
-                onMouseLeave={e => (e.currentTarget.style.transform = "translateX(0)")}>
-                <span style={{ fontSize: "0.85rem" }}>{task.status === "inprogress" ? "⚡" : "📋"}</span>
-                <p className="flex-1 truncate" style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--wt-text)" }}>{task.title}</p>
-                <span className="px-2 py-0.5 rounded-full shrink-0" style={{
-                  background: task.priority === "high" ? "#ffe4e6" : task.priority === "medium" ? "#fef3c7" : "#d1fae5",
-                  color: task.priority === "high" ? "#9f1239" : task.priority === "medium" ? "#92400e" : "#065f46",
-                  fontSize: "0.68rem", fontWeight: 800,
-                }}>
-                  {task.priority === "high" ? "สูง" : task.priority === "medium" ? "กลาง" : "ต่ำ"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Today log preview */}
-        <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #059669, #34d399)" }}>
-                <BookOpen size={14} style={{ color: "white" }} />
-              </div>
-              <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>บันทึกงานวันนี้</p>
-            </div>
-            <button onClick={() => onNavigate("log")} style={{ fontSize: "0.75rem", fontWeight: 700, color: "#7c3aed" }} className="hover:underline">ดูทั้งหมด →</button>
-          </div>
-          <div className="space-y-2">
-            {todayLogs.length === 0 && (
-              <div className="text-center py-8">
-                <span style={{ fontSize: "2rem" }}>✍️</span>
-                <p style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--wt-text)", marginTop: 8 }}>ยังไม่มีบันทึกวันนี้</p>
-                <button onClick={() => onNavigate("log")} className="mt-2 px-4 py-2 rounded-xl"
-                  style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "white", fontSize: "0.78rem", fontWeight: 800, border: "none" }}>
-                  เริ่มบันทึก
+        {/* Open tasks */}
+        <section aria-labelledby="dash-open" className="wt-card">
+          <SectionHead id="dash-open" icon={Kanban} title="งานที่กำลังดำเนินการ"
+            action={<SeeAll onClick={() => onNavigate("kanban")}>ดูทั้งหมด</SeeAll>} />
+          {openTasks.length === 0 ? (
+            activeTasks.length === 0 ? (
+              <EmptyState emoji="🗂️" text="ยังไม่มีงาน">
+                <button type="button" onClick={() => onNavigate("kanban")} className="wt-btn wt-btn--primary wt-btn--sm mt-3">
+                  <Plus size={16} aria-hidden /> เพิ่มงานแรก
                 </button>
-              </div>
-            )}
-            {todayLogs.slice(0, 5).map(log => (
-              <div key={log.id} className="flex items-center gap-3 py-2.5 px-3 rounded-xl"
-                style={{ background: log.done ? "var(--wt-tint-green)" : "var(--wt-soft)" }}>
-                <span style={{ fontSize: "0.9rem" }}>{log.done ? "✅" : "⏳"}</span>
-                <p className={`flex-1 truncate ${log.done ? "line-through" : ""}`}
-                  style={{ fontSize: "0.83rem", fontWeight: 700, color: log.done ? "var(--wt-muted)" : "var(--wt-text)" }}>
-                  {log.title}
-                </p>
-                <span className="px-2 py-0.5 rounded-full shrink-0" style={{ background: "var(--wt-border)", color: "#7c3aed", fontSize: "0.68rem", fontWeight: 800 }}>
-                  {log.hours} ชม.
-                </span>
-              </div>
-            ))}
-          </div>
+              </EmptyState>
+            ) : (
+              <EmptyState emoji="🎉" text="เสร็จหมดแล้ว!" />
+            )
+          ) : (
+            <ul className="space-y-2">
+              {openTasks.slice(0, 5).map(task => {
+                const st = task.status === "inprogress"
+                  ? { tone: "prog" as Tone, icon: Clock, label: "กำลังดำเนินการ" }
+                  : { tone: "todo" as Tone, icon: ListTodo, label: "รอดำเนินการ" };
+                const Icon = st.icon;
+                return (
+                  <li key={task.id} className="flex items-center gap-3 py-2 px-2.5" style={{ background: "var(--wt-soft)", borderRadius: "var(--wt-r-md)" }}>
+                    <span className={tileClass(st.tone, true)}><Icon size={15} aria-hidden /><span className="sr-only">{st.label}</span></span>
+                    <p className="flex-1 truncate" style={{ fontSize: "var(--wt-text-base)", fontWeight: 600, color: "var(--wt-text)" }}>{task.title}</p>
+                    <span className={`wt-badge wt-badge--pri-${task.priority}`}>{PRIORITY_LABEL[task.priority]}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* Today's log */}
+        <section aria-labelledby="dash-log" className="wt-card">
+          <SectionHead id="dash-log" icon={NotebookPen} title="บันทึกงานวันนี้"
+            action={<SeeAll onClick={() => onNavigate("log")}>ดูทั้งหมด</SeeAll>} />
+          {todayLogs.length === 0 ? (
+            <EmptyState emoji="✍️" text="ยังไม่มีบันทึกวันนี้">
+              <button type="button" onClick={() => onNavigate("log")} className="wt-btn wt-btn--primary wt-btn--sm mt-3">
+                <Plus size={16} aria-hidden /> เริ่มบันทึก
+              </button>
+            </EmptyState>
+          ) : (
+            <ul className="space-y-2">
+              {todayLogs.slice(0, 5).map(log => {
+                const st = log.done
+                  ? { tone: "done" as Tone, icon: CircleCheck, label: "เสร็จ" }
+                  : { tone: "pending" as Tone, icon: Hourglass, label: "ค้าง" };
+                const Icon = st.icon;
+                const struck = log.done;
+                return (
+                  <li key={log.id} className="flex items-center gap-3 py-2 px-2.5" style={{ background: "var(--wt-soft)", borderRadius: "var(--wt-r-md)" }}>
+                    <span className={tileClass(st.tone, true)}><Icon size={15} aria-hidden /><span className="sr-only">{st.label}</span></span>
+                    <p className={`flex-1 truncate ${struck ? "line-through" : ""}`}
+                      style={{ fontSize: "var(--wt-text-base)", fontWeight: 600, color: struck ? "var(--wt-muted)" : "var(--wt-text)" }}>
+                      {log.title}
+                    </p>
+                    <span className="wt-badge" style={{ background: "var(--wt-brand-soft)", color: "var(--wt-brand-ink)" }}>{fmtHours(log.hours)} ชม.</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {todayHours > 0 && (
-            <div className="mt-3 pt-3 flex items-center justify-between" style={{ borderTop: "2px solid var(--wt-soft2)" }}>
-              <span style={{ fontSize: "0.78rem", color: "var(--wt-muted)", fontWeight: 600 }}>รวมที่ทำเสร็จวันนี้</span>
-              <span style={{ fontSize: "0.9rem", fontWeight: 900, color: "#7c3aed" }}>{todayHours} ชั่วโมง ⏱️</span>
+            <div className="mt-4 pt-3 flex items-center justify-between" style={{ borderTop: "1px solid var(--wt-border)" }}>
+              <span style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)", fontWeight: 600 }}>รวมที่ทำเสร็จวันนี้</span>
+              <span className="inline-flex items-center gap-1.5" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-brand-ink)" }}>
+                <Timer size={16} aria-hidden /> {todayHours} ชั่วโมง
+              </span>
             </div>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* Kanban mini summary */}
-      <div className="bg-white rounded-2xl p-5" style={{ border: "2px solid var(--wt-border)", boxShadow: "0 4px 16px rgba(124,58,237,0.08)" }}>
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl" style={{ background: "linear-gradient(135deg, #db2777, #f472b6)" }}>
-              <Target size={14} style={{ color: "white" }} />
-            </div>
-            <p style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--wt-text)" }}>ความคืบหน้างานทั้งหมด</p>
-          </div>
-          <button onClick={() => onNavigate("kanban")} style={{ fontSize: "0.75rem", fontWeight: 700, color: "#7c3aed" }} className="hover:underline">ไป Kanban →</button>
+      {/* Board summary */}
+      <section aria-labelledby="dash-board" className="wt-card">
+        <SectionHead id="dash-board" icon={Target} title="ความคืบหน้างานทั้งหมด"
+          action={<SeeAll onClick={() => onNavigate("kanban")}>ไป Kanban</SeeAll>} />
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          {BOARD.map(s => {
+            const Icon = s.icon;
+            return (
+              <div key={s.key} className="px-2 py-3 sm:p-4 text-center"
+                style={{ background: `var(--wt-${s.key}-soft)`, border: `1px solid var(--wt-${s.key}-line)`, borderRadius: "var(--wt-r-lg)", color: `var(--wt-${s.key}-ink)` }}>
+                <div className="flex items-center justify-center gap-1.5">
+                  <Icon size={18} aria-hidden />
+                  <span style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, lineHeight: 1.1 }}>{s.count}</span>
+                </div>
+                <p className="mt-1" style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700 }}>{s.label}</p>
+              </div>
+            );
+          })}
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: "รอดำเนินการ",    count: tasks.filter(t => t.status === "todo").length,       tint: "var(--wt-tint-blue)",   border: "var(--wt-c-todo-line)", text: "var(--wt-c-todo-ink)" },
-            { label: "กำลังดำเนินการ", count: tasks.filter(t => t.status === "inprogress").length, tint: "var(--wt-tint-orange)", border: "var(--wt-c-prog-line)", text: "var(--wt-c-prog-ink)" },
-            { label: "เสร็จสิ้น",      count: doneTasks,                                          tint: "var(--wt-tint-green)",  border: "var(--wt-c-done-line)", text: "var(--wt-c-done-ink)" },
-          ].map(s => (
-            <div key={s.label} className="rounded-2xl p-4 text-center" style={{ background: s.tint, border: `1px solid ${s.border}` }}>
-              <p style={{ fontSize: "1.9rem", fontWeight: 800, color: s.text, lineHeight: 1.1 }}>{s.count}</p>
-              <p style={{ fontSize: "0.72rem", fontWeight: 700, color: s.text, opacity: 0.85, marginTop: 2 }}>{s.label}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      </section>
     </div>
+  );
+}
+
+function SeeAll({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="wt-btn wt-btn--sm wt-btn--ghost -mr-2" style={{ color: "var(--wt-brand-ink)", gap: "0.125rem" }}>
+      {children} <ChevronRight size={16} aria-hidden />
+    </button>
   );
 }
