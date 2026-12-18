@@ -78,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-screen overflow-hidden" style={{ background: "var(--wt-page)", fontFamily: "var(--wt-font)" }}>
       {/* Mobile overlay */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-20 lg:hidden" style={{ background: "rgba(45,31,110,0.4)", backdropFilter: "blur(4px)" }}
+        <div className="fixed inset-0 z-20 lg:hidden" style={{ background: "var(--wt-scrim)", backdropFilter: "blur(4px)" }}
           onClick={() => setSidebarOpen(false)} />
       )}
 
@@ -90,8 +90,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Logo */}
         <div className="flex items-center justify-between px-5 pt-6 pb-5">
           <Logo iconSize={30} />
-          <button onClick={() => setSidebarOpen(false)} aria-label="ปิดเมนู" className="wt-icon-btn lg:hidden">
-            <X size={18} />
+          <button onClick={() => setSidebarOpen(false)} aria-label="ปิดเมนู" className="wt-icon-btn wt-lg-hide">
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -150,8 +150,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Header */}
         <header className="flex items-center gap-3 px-4 lg:px-5 shrink-0"
           style={{ minHeight: 64, background: "var(--wt-card)", borderBottom: "1px solid var(--wt-border)" }}>
-          <button onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" className="wt-icon-btn lg:hidden">
-            <Menu size={20} />
+          <button onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" className="wt-icon-btn wt-lg-hide">
+            <Menu size={20} aria-hidden="true" />
           </button>
 
           <div className="flex items-center gap-3 min-w-0">

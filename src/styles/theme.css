@@ -282,6 +282,9 @@
 }
 .wt-icon-btn:hover:not(:disabled) { background: var(--wt-soft2); color: var(--wt-brand-ink); }
 .wt-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+/* Hide on desktop (≥1024px). Use instead of Tailwind's lg:hidden on .wt-* elements:
+   unlayered .wt-* display rules beat Tailwind utilities, so lg:hidden has no effect. */
+@media (min-width: 64rem) { .wt-lg-hide { display: none !important; } }
 
 .wt-menu-item {
   display: flex;
