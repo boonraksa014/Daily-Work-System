@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { useEscapeLayer } from "@/lib/useEscapeLayer";
@@ -8,6 +8,12 @@ import { useEscapeLayer } from "@/lib/useEscapeLayer";
 function pad(n: number) { return String(n).padStart(2, "0"); }
 function toKey(d: Date) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function parseKey(s: string) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+function addDays(d: Date, n: number) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+/** เลื่อนเดือน โดยวันที่ไม่ล้นเดือน (31 ม.ค. + 1 เดือน → 28/29 ก.พ.) */
+function addMonths(d: Date, n: number) {
+  const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
+}
 const WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
 interface DatePickerProps {
@@ -19,6 +25,8 @@ interface DatePickerProps {
   placeholder?: string;
   clearable?: boolean;
   ariaLabel?: string;
+  /** ใช้ในฟอร์ม: ปุ่มเต็มความกว้างเท่าช่องอื่น (ตัวกรองวันที่ในหน้าต่างๆ ไม่ต้องใส่) */
+  block?: boolean;
 }
 
 const CAL_WIDTH = 268;
@@ -34,8 +42,12 @@ function CalendarDialog({ style, children }: { style: CSSProperties; children: R
   );
 }
 
-export function DatePicker({ value, onChange, min, max, tone = "default", placeholder = "เลือกวันที่", clearable, ariaLabel }: DatePickerProps) {
+export function DatePicker({ value, onChange, min, max, tone = "default", placeholder = "เลือกวันที่", clearable, ariaLabel, block }: DatePickerProps) {
   const [open, setOpen] = useState(false);
+  // วันที่ที่ Tab จะเข้ามาหยุดในตาราง (roving tabindex: ตารางวันเป็น Tab stop เดียว แล้วใช้ลูกศรเลื่อน)
+  const [cursor, setCursor] = useState("");
+  const daysRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<string | null>(null); // ลูกศรข้ามเดือน → โฟกัสวันนั้นหลังเปลี่ยนเดือนแล้ว
   const [pos, setPos] = useState<{ x: number; top: number | null; bottom: number | null } | null>(null);
   const today = new Date();
   const [view, setView] = useState(() => { const d = value ? parseKey(value) : today; return { y: d.getFullYear(), m: d.getMonth() }; });
@@ -52,6 +64,12 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
   }, [open]);
   // Esc ปิดแค่ปฏิทิน (ไม่ปิดฟอร์มที่อยู่ข้างหลัง)
   useEscapeLayer(open, () => setOpen(false));
+  useEffect(() => {
+    const k = pendingFocus.current;
+    if (!k) return;
+    pendingFocus.current = null;
+    daysRef.current?.querySelector<HTMLElement>(`[data-day="${k}"]`)?.focus();
+  });
 
   function openAt(e: React.MouseEvent) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -62,6 +80,7 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
     if (up) setPos({ x, top: null, bottom: window.innerHeight - r.top + 6 });
     else setPos({ x, top: r.bottom + 6, bottom: null });
     if (value) { const d = parseKey(value); setView({ y: d.getFullYear(), m: d.getMonth() }); }
+    setCursor(value || toKey(new Date()));
     setOpen(true);
   }
 
@@ -82,9 +101,40 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
   const monthLabel = first.toLocaleDateString("th-TH", { month: "long", year: "numeric" });
   const todayKey = toKey(today);
   const disabled = (key: string) => (min !== undefined && key < min) || (max !== undefined && key > max);
-  // วันที่จะได้โฟกัสตอนเปิด: วันที่เลือกไว้ → วันนี้ → วันที่ 1 (ถ้าอยู่ในเดือนที่แสดง)
+  // วันที่ที่เป็น Tab stop ของตาราง (และได้โฟกัสตอนเปิด): วันที่ลูกศรเลื่อนมา → วันที่เลือกไว้ → วันนี้ → วันแรกที่เลือกได้ (ในเดือนที่แสดง)
   const viewPrefix = `${view.y}-${pad(view.m + 1)}-`;
-  const focusKey = value.startsWith(viewPrefix) ? value : todayKey.startsWith(viewPrefix) ? todayKey : `${viewPrefix}01`;
+  const usable = (k: string) => k.startsWith(viewPrefix) && !disabled(k);
+  const firstUsable = Array.from({ length: daysInMonth }, (_, i) => `${viewPrefix}${pad(i + 1)}`).find(k => !disabled(k));
+  const tabKey = [cursor, value, todayKey].find(usable) ?? firstUsable;
+
+  // ลูกศร ←→ ±1 วัน, ↑↓ ±1 สัปดาห์, Home/End ต้น/ท้ายสัปดาห์, PageUp/PageDown ±1 เดือน (+Shift = ±1 ปี)
+  function onDaysKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    const from = (e.target as HTMLElement).dataset.day;
+    if (!from) return;
+    const d = parseKey(from);
+    let t: Date;
+    switch (e.key) {
+      case "ArrowLeft": t = addDays(d, -1); break;
+      case "ArrowRight": t = addDays(d, 1); break;
+      case "ArrowUp": t = addDays(d, -7); break;
+      case "ArrowDown": t = addDays(d, 7); break;
+      case "Home": t = addDays(d, -d.getDay()); break;
+      case "End": t = addDays(d, 6 - d.getDay()); break;
+      case "PageUp": t = addMonths(d, e.shiftKey ? -12 : -1); break;
+      case "PageDown": t = addMonths(d, e.shiftKey ? 12 : 1); break;
+      default: return;
+    }
+    e.preventDefault();
+    const k = toKey(t);
+    if (k === from || disabled(k)) return;
+    if (t.getFullYear() === view.y && t.getMonth() === view.m) {
+      daysRef.current?.querySelector<HTMLElement>(`[data-day="${k}"]`)?.focus();
+    } else {
+      pendingFocus.current = k;
+      setCursor(k);
+      setView({ y: t.getFullYear(), m: t.getMonth() });
+    }
+  }
 
   return (
     <>
@@ -97,7 +147,7 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
       ) : (
         <button type="button" onClick={openAt} aria-label={triggerAria} aria-haspopup="dialog" aria-expanded={open}
           className="wt-input"
-          style={{ width: "auto", color: value ? "var(--wt-text)" : "var(--wt-muted)", fontWeight: value ? 600 : 400 }}>
+          style={{ width: block ? "100%" : "auto", color: value ? "var(--wt-text)" : "var(--wt-muted)", fontWeight: value ? 600 : 400 }}>
           <Calendar size={16} aria-hidden style={{ color: "var(--wt-muted)", flexShrink: 0 }} /> {triggerLabel}
         </button>
       )}
@@ -128,13 +178,15 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
             </div>
 
             {/* Days */}
-            <div className="grid grid-cols-7 gap-0.5">
+            <div ref={daysRef} onKeyDown={onDaysKey} className="grid grid-cols-7 gap-0.5">
               {Array.from({ length: startOffset }, (_, i) => <div key={`b${i}`} />)}
               {Array.from({ length: daysInMonth }, (_, i) => i + 1).map(day => {
                 const key = toKey(new Date(view.y, view.m, day));
                 return (
                   <button key={day} type="button" disabled={disabled(key)} onClick={() => pick(day)}
-                    data-autofocus={key === focusKey && !disabled(key) ? "" : undefined}
+                    data-day={key} data-autofocus={key === tabKey ? "" : undefined} tabIndex={key === tabKey ? 0 : -1}
+                    onFocus={() => setCursor(key)}
+                    aria-label={new Date(view.y, view.m, day).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
                     className="wt-cal-day" aria-pressed={key === value} aria-current={key === todayKey ? "date" : undefined}>
                     {day}
                   </button>

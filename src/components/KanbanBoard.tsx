@@ -18,6 +18,7 @@ import { fmtDateTH, fmtHours } from "../lib/format";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { useMenuFocus } from "../lib/useMenuFocus";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
+import { useListboxFocus } from "../lib/useListboxFocus";
 import type { LogEntry } from "./DailyLog";
 import type { Project, Category } from "../types";
 
@@ -70,43 +71,81 @@ function toggle<T>(arr: T[], v: T): T[] {
 
 type TaskDraft = Omit<Task, "id" | "createdAt">;
 
-/** เลือกแท็กได้หลายตัวจาก master (dropdown + checkbox) */
+/** เลือกแท็กได้หลายตัวจาก master (dropdown + checkbox)
+ *  กล่องรายการลอย (position: fixed) แบบเดียวกับ SingleSelect — ไม่ต่อท้ายในฟอร์ม
+ *  (เดิมต่อท้ายในฟอร์ม → เปิดแล้วรายการไปอยู่ใต้ขอบ popup มองไม่เห็น) และพลิกขึ้นถ้าด้านล่างไม่พอ */
+const TAG_ROW_H = 40;
+const TAG_LIST_MAX_H = TAG_ROW_H * 5.5 + 4; // แถวที่ 6 โผล่ครึ่งแถว บอกว่าเลื่อนดูต่อได้
+const TAG_SEARCH_H = 53;
 function TagMultiSelect({ id, options, value, onChange }: { id?: string; options: string[]; value: string[]; onChange: (next: string[]) => void }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [rect, setRect] = useState<DOMRect | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); setFilter(""); };
+  const panelRef = useListboxFocus<HTMLDivElement>(open, close, () => btnRef.current);
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
+    // ปิดเมื่อหน้า/ฟอร์มเลื่อน (กันกล่องหลุดจากปุ่ม) — ยกเว้นเลื่อนในกล่องรายการเอง
+    const onScroll = (e: Event) => { if (panelRef.current?.contains(e.target as Node)) return; close(); };
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
+    };
   }, [open]);
-  useEscapeLayer(open, () => { setOpen(false); ref.current?.querySelector<HTMLElement>("button")?.focus(); });
+  useEscapeLayer(open, () => { close(); btnRef.current?.focus(); });
 
   // รวม options ของ master กับที่เลือกไว้ (เผื่อแท็กที่เลือกถูกปิด/ลบจาก master แล้ว)
   const all = Array.from(new Set([...options, ...value]));
   const f = filter.trim().toLowerCase();
   const shown = all.filter(t => !f || t.toLowerCase().includes(f)).sort();
+  const hasSearch = all.length > 6;
+
+  function toggleOpen() {
+    if (open) { close(); return; }
+    if (btnRef.current) setRect(btnRef.current.getBoundingClientRect());
+    setOpen(true);
+  }
+
+  // ตำแหน่งกล่อง: พลิกขึ้นถ้าด้านล่างไม่พอ (ยึดขอบล่างไว้ → พิมพ์ค้นหาแล้วกล่องหดเข้าหาปุ่ม)
+  const estHeight = (hasSearch ? TAG_SEARCH_H : 0) + Math.min(TAG_LIST_MAX_H, Math.max(1, all.length) * TAG_ROW_H + 8);
+  const below = rect ? window.innerHeight - rect.bottom : 0;
+  const openUp = rect ? below < estHeight + 12 && rect.top > below : false;
 
   return (
-    <div className="relative" ref={ref}>
-      <button id={id} type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} className="wt-input justify-between">
+    <div ref={ref}>
+      <button ref={btnRef} id={id} type="button" onClick={toggleOpen} aria-haspopup="listbox" aria-expanded={open} className="wt-input justify-between"
+        onKeyDown={e => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !open) { e.preventDefault(); toggleOpen(); } }}>
         <span style={{ color: value.length ? "var(--wt-text)" : "var(--wt-muted)", fontWeight: value.length ? 600 : 400 }}>
           {value.length ? `เลือกแล้ว ${value.length} แท็ก` : "เลือกแท็ก..."}
         </span>
         <ChevronDown size={16} aria-hidden style={{ color: "var(--wt-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform var(--wt-dur) var(--wt-ease)", flexShrink: 0 }} />
       </button>
 
-      {open && (
-        <div className="mt-1.5 overflow-hidden" style={{ background: "var(--wt-card)", border: "1px solid var(--wt-border)", borderRadius: "var(--wt-r-md)" }}>
-          {all.length > 6 && (
+      {open && rect && (
+        <div ref={panelRef} className="wt-popover overflow-hidden"
+          style={{
+            position: "fixed",
+            left: rect.left,
+            width: rect.width,
+            top: openUp ? undefined : rect.bottom + 6,
+            bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
+            zIndex: 91,
+          }}>
+          {hasSearch && (
             <div className="p-2" style={{ borderBottom: "1px solid var(--wt-border)" }}>
-              <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="ค้นหาแท็ก..." aria-label="ค้นหาแท็ก" autoFocus
-                className="wt-input" style={{ minHeight: 34, fontSize: "var(--wt-text-sm)" }} />
+              <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="ค้นหาแท็ก..." aria-label="ค้นหาแท็ก" tabIndex={-1}
+                className="wt-input" style={{ minHeight: 36 }} />
             </div>
           )}
-          <div role="listbox" aria-multiselectable="true" aria-label="แท็ก" className="p-1" style={{ maxHeight: 200, overflowY: "auto" }}>
+          <div role="listbox" aria-multiselectable="true" aria-label="แท็ก" className="p-1" style={{ maxHeight: TAG_LIST_MAX_H, overflowY: "auto" }}>
             {shown.length === 0 && (
               <p className="px-3 py-3 text-center" style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)" }}>
                 {all.length === 0 ? "ยังไม่มีแท็ก — เพิ่มที่ ตั้งค่า → แท็ก" : "ไม่พบแท็ก"}
@@ -115,8 +154,8 @@ function TagMultiSelect({ id, options, value, onChange }: { id?: string; options
             {shown.map(t => {
               const checked = value.includes(t);
               return (
-                <button key={t} type="button" role="option" aria-selected={checked} onClick={() => onChange(toggle(value, t))}
-                  className="wt-option" style={{ minHeight: 36 }}>
+                <button key={t} type="button" role="option" aria-selected={checked} tabIndex={-1} onClick={() => onChange(toggle(value, t))}
+                  className="wt-option">
                   <span className="wt-checkbox" data-checked={checked}>{checked && <Check size={12} strokeWidth={3} aria-hidden />}</span>
                   <span className="truncate">{t}</span>
                 </button>
@@ -240,7 +279,7 @@ function TaskModal({ status, initial, availableTags, availableProjects, availabl
 
           <div>
             <span className="wt-label">กำหนดส่ง</span>
-            <DatePicker value={dueDate} onChange={setDueDate} clearable placeholder="ไม่กำหนด" ariaLabel="กำหนดส่ง" />
+            <DatePicker value={dueDate} onChange={setDueDate} clearable block placeholder="ไม่กำหนด" ariaLabel="กำหนดส่ง" />
           </div>
 
           {availableCategories.length > 0 && (

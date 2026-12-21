@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { useEscapeLayer } from "@/lib/useEscapeLayer";
+import { useListboxFocus } from "@/lib/useListboxFocus";
 
 export interface SelectOption {
   value: string;
@@ -27,14 +28,16 @@ interface Props {
   style?: React.CSSProperties;
 }
 
-const MENU_MAX_H = 248;
 const OPTION_H = 40;
+// สูงสุด 6.5 แถว: ถ้ามีมากกว่า 6 ตัวเลือก แถวที่ 7 จะโผล่ครึ่งแถว บอกว่าเลื่อนดูต่อได้ (มือถือไม่มีแถบเลื่อนให้เห็น)
+const MENU_MAX_H = OPTION_H * 6.5 + 4;
 
 export function SingleSelect({ value, onChange, options, ariaLabel, disabled = false, compact = false, style }: Props) {
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  // คีย์บอร์ด: เปิดแล้วโฟกัสตัวที่เลือกไว้, ลูกศร/Home/End เลื่อน, Tab ปิดแล้วไปช่องถัดไป
+  const menuRef = useListboxFocus<HTMLDivElement>(open, () => setOpen(false), () => btnRef.current);
 
   useEffect(() => {
     if (!open) return;
@@ -70,6 +73,7 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
   return (
     <>
       <button ref={btnRef} type="button" onClick={toggle} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+        onKeyDown={e => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !open) { e.preventDefault(); toggle(); } }}
         className="wt-input justify-between"
         style={{
           width: fullWidth ? "100%" : "auto",
@@ -87,7 +91,7 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
         <>
           {/* backdrop จับคลิกนอกเมนู */}
           <div className="fixed inset-0" style={{ zIndex: 90 }} onClick={() => setOpen(false)} />
-          <div role="listbox" aria-label={ariaLabel} ref={menuRef} className="wt-popover overflow-hidden"
+          <div ref={menuRef} className="wt-popover overflow-hidden"
             style={{
               position: "fixed",
               left: rect.left,
@@ -96,11 +100,11 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
               bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
               zIndex: 91,
             }}>
-            <div className="p-1" style={{ maxHeight: MENU_MAX_H, overflowY: "auto" }}>
+            <div role="listbox" aria-label={ariaLabel} className="p-1" style={{ maxHeight: MENU_MAX_H, overflowY: "auto" }}>
               {options.map(o => {
                 const sel = o.value === value;
                 return (
-                  <button key={o.value || "__empty"} type="button" role="option" aria-selected={sel}
+                  <button key={o.value || "__empty"} type="button" role="option" aria-selected={sel} tabIndex={-1}
                     onClick={() => { onChange(o.value); setOpen(false); btnRef.current?.focus(); }}
                     className="wt-option">
                     <span className="flex items-center justify-center shrink-0" style={{ width: 18, filter: o.dim ? "grayscale(1)" : undefined }}>{o.icon}</span>

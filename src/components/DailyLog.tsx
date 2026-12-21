@@ -138,16 +138,16 @@ function EntryForm({ date, initial, categories, tasks, projects, onSubmit, onCan
               placeholder="รายละเอียด (ไม่จำเป็น)..." value={note} onChange={e => setNote(e.target.value)} />
           </div>
 
-          {/* Category */}
+          {/* Category — dropdown แบบเดียวกับฟอร์มงาน (ต้องมีหมวดเสมอ จึงไม่มีตัวเลือก "ไม่ระบุ") */}
           <div>
-            <span id="entry-cat-label" className="wt-label">หมวดหมู่</span>
-            <div role="group" aria-labelledby="entry-cat-label" className="flex flex-wrap gap-2">
-              {pickable.map(c => (
-                <button key={c.id} type="button" onClick={() => setCategory(c.name)} aria-pressed={category === c.name} className="wt-chip">
-                  <span aria-hidden>{c.emoji}</span>{c.name}
-                </button>
-              ))}
-            </div>
+            <span className="wt-label">หมวดหมู่</span>
+            <SingleSelect ariaLabel="หมวดหมู่" value={category} onChange={setCategory}
+              options={pickable.map(c => ({
+                value: c.name,
+                label: c.name + (!c.isActive ? " (ปิดใช้งาน)" : ""),
+                icon: <span style={{ fontSize: "1rem", lineHeight: 1 }}>{c.emoji}</span>,
+                dim: !c.isActive,
+              }))} />
           </div>
 
           {/* Task link (optional) */}

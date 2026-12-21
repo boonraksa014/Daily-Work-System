@@ -10,8 +10,10 @@ import { useEffect, useRef } from "react";
 //  4) popup ซ้อนข้างใน (เช่น ปฏิทินในฟอร์ม) ใช้ hook นี้ของตัวเองได้ — กล่องนอกจะไม่แย่ง Tab
 // วิธีใช้: const ref = useDialogFocus<HTMLDivElement>();  แล้วใส่ ref={ref} ที่ element ที่มี role="dialog"
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// ไม่นับตัวที่ tabIndex={-1} (เช่น วันในปฏิทิน/ตัวเลือกใน dropdown ที่ใช้ลูกศรเลื่อนแทน Tab)
+const FOCUSABLE = [
+  "a[href]", "button:not([disabled])", 'input:not([disabled]):not([type="hidden"])', "select:not([disabled])", "textarea:not([disabled])", "[tabindex]",
+].map(s => `${s}:not([tabindex="-1"])`).join(", ");
 
 function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => el.getClientRects().length > 0);
