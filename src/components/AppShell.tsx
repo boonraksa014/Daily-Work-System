@@ -90,7 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Logo */}
         <div className="flex items-center justify-between px-5 pt-6 pb-5">
           <Logo iconSize={30} />
-          <button onClick={() => setSidebarOpen(false)} aria-label="ปิดเมนู" className="wt-icon-btn wt-lg-hide">
+          <button onClick={() => setSidebarOpen(false)} aria-label="ปิดเมนู" className="wt-icon-btn lg:hidden">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
@@ -150,7 +150,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Header */}
         <header className="flex items-center gap-3 px-4 lg:px-5 shrink-0"
           style={{ minHeight: 64, background: "var(--wt-card)", borderBottom: "1px solid var(--wt-border)" }}>
-          <button onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" className="wt-icon-btn wt-lg-hide">
+          <button onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" className="wt-icon-btn lg:hidden">
             <Menu size={20} aria-hidden="true" />
           </button>
 

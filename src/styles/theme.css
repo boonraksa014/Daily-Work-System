@@ -236,7 +236,22 @@
   --wt-scrim: rgba(5, 3, 12, 0.6);
 }
 
-/* ── Component classes (hover/active states that inline styles can't express) ── */
+/* ── Component classes ──────────────────────────────────────────────────────
+   Everything from here to "end @layer components" sits in Tailwind's `components`
+   cascade layer (order: theme → base → components → utilities). So a Tailwind
+   utility on the same element wins over a .wt-* rule (e.g. `wt-icon-btn lg:hidden`
+   really hides on desktop), and inline styles still win over both.
+   Keep new .wt-* rules inside this block: unlayered CSS beats every utility. */
+@layer components {
+
+/* Keyboard focus ring, app-wide. Mouse clicks don't trigger it.
+   In this layer so a component can swap it for its own ring (see .wt-input). */
+:where(button, a, input, textarea, select, [role="menuitem"], [tabindex]):focus-visible {
+  outline: 2px solid var(--wt-focus);
+  outline-offset: 2px;
+}
+
+/* hover/active states that inline styles can't express */
 .wt-nav-item {
   display: flex;
   align-items: center;
@@ -282,9 +297,6 @@
 }
 .wt-icon-btn:hover:not(:disabled) { background: var(--wt-soft2); color: var(--wt-brand-ink); }
 .wt-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-/* Hide on desktop (≥1024px). Use instead of Tailwind's lg:hidden on .wt-* elements:
-   unlayered .wt-* display rules beat Tailwind utilities, so lg:hidden has no effect. */
-@media (min-width: 64rem) { .wt-lg-hide { display: none !important; } }
 
 .wt-menu-item {
   display: flex;
@@ -710,6 +722,9 @@ button.wt-input:disabled { opacity: 0.5; cursor: not-allowed; }
   animation: wt-fade-in var(--wt-dur-fast) var(--wt-ease);
 }
 
+} /* end @layer components */
+
+/* Unlayered on purpose: it must outrank the Tailwind utility .bg-white. */
 /* Tailwind bg-white cards follow the card token in dark mode.
    The two-class selector outranks .bg-white, and does NOT match
    bg-white/20 (a different class) used on gradient headers. */
@@ -738,12 +753,6 @@ button.wt-input:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Spinner for the loading screen */
 @keyframes wt-spin {
   to { transform: rotate(360deg); }
-}
-
-/* Keyboard focus ring, app-wide. Mouse clicks don't trigger it. */
-:where(button, a, input, textarea, select, [role="menuitem"], [tabindex]):focus-visible {
-  outline: 2px solid var(--wt-focus);
-  outline-offset: 2px;
 }
 
 /* Honor reduced-motion: collapse transitions/animations to near-instant. */
