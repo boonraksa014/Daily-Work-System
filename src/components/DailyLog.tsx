@@ -83,7 +83,9 @@ function EntryForm({ date, initial, categories, tasks, projects, onSubmit, onCan
   const [title, setTitle] = useState(initial?.title ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
   const [hours, setHours] = useState(initial?.hours ?? 1);
-  const [category, setCategory] = useState(initial?.category ?? categories.find(c => c.isActive)?.name ?? categories[0]?.name ?? "");
+  // รายการใหม่: หมวดหมู่เริ่มต้นเป็น "ยังไม่ได้เลือก" (ให้ผู้ใช้เลือกเอง ไม่เดาให้) แต่ต้องเลือกก่อนบันทึก
+  const [category, setCategory] = useState(initial?.category ?? "");
+  const [catError, setCatError] = useState(false);
   const [taskId, setTaskId] = useState(initial?.taskId ?? "");
   const [projectId, setProjectId] = useState(initial?.projectId ?? "");
   // แสดงเฉพาะหมวดที่เปิดใช้งาน — แต่ยังคงโชว์หมวดที่เลือกอยู่แม้ถูกปิด (กรณีแก้รายการเก่า)
@@ -96,6 +98,11 @@ function EntryForm({ date, initial, categories, tasks, projects, onSubmit, onCan
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
+    if (!category) {
+      setCatError(true);
+      document.getElementById("entry-category")?.focus();
+      return;
+    }
     onSubmit({ date, title: title.trim(), note: note.trim() || undefined, hours, category, taskId: taskId || undefined, projectId: projectId || undefined, done: initial?.done ?? false });
   }
 
@@ -138,16 +145,22 @@ function EntryForm({ date, initial, categories, tasks, projects, onSubmit, onCan
               placeholder="รายละเอียด (ไม่จำเป็น)..." value={note} onChange={e => setNote(e.target.value)} />
           </div>
 
-          {/* Category — dropdown แบบเดียวกับฟอร์มงาน (ต้องมีหมวดเสมอ จึงไม่มีตัวเลือก "ไม่ระบุ") */}
+          {/* Category — dropdown แบบเดียวกับฟอร์มงาน · เริ่มต้นยังไม่ได้เลือก แต่ต้องเลือกก่อนบันทึก (การ์ด/รายงานไม่มีหมวด "ไม่ระบุ") */}
           <div>
-            <span className="wt-label">หมวดหมู่</span>
-            <SingleSelect ariaLabel="หมวดหมู่" value={category} onChange={setCategory}
+            <label htmlFor="entry-category" className="wt-label">หมวดหมู่ <span aria-hidden style={{ color: "var(--wt-danger-ink)" }}>*</span></label>
+            <SingleSelect id="entry-category" ariaLabel="หมวดหมู่" value={category} onChange={v => { setCategory(v); setCatError(false); }}
+              placeholder="เลือกหมวดหมู่..." invalid={catError} describedBy={catError ? "entry-category-error" : undefined}
               options={pickable.map(c => ({
                 value: c.name,
                 label: c.name + (!c.isActive ? " (ปิดใช้งาน)" : ""),
                 icon: <span style={{ fontSize: "1rem", lineHeight: 1 }}>{c.emoji}</span>,
                 dim: !c.isActive,
               }))} />
+            {catError && (
+              <p id="entry-category-error" role="alert" className="mt-1.5" style={{ fontSize: "var(--wt-text-sm)", fontWeight: 600, color: "var(--wt-danger-ink)" }}>
+                เลือกหมวดหมู่ก่อนบันทึก
+              </p>
+            )}
           </div>
 
           {/* Task link (optional) */}

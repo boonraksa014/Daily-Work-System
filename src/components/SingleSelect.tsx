@@ -26,13 +26,19 @@ interface Props {
   compact?: boolean;
   /** style เพิ่มเติมของปุ่ม (เช่น minWidth) */
   style?: React.CSSProperties;
+  id?: string;
+  /** ข้อความตอนยังไม่ได้เลือก (ช่องที่ต้องเลือก ไม่มีตัวเลือก "ไม่ระบุ" ในรายการ) */
+  placeholder?: string;
+  /** ยังไม่ได้เลือกแต่ต้องเลือก → ขอบแดง + aria-invalid (ใส่ข้อความ error ใต้ช่องแล้วชี้ด้วย describedBy) */
+  invalid?: boolean;
+  describedBy?: string;
 }
 
 const OPTION_H = 40;
 // สูงสุด 6.5 แถว: ถ้ามีมากกว่า 6 ตัวเลือก แถวที่ 7 จะโผล่ครึ่งแถว บอกว่าเลื่อนดูต่อได้ (มือถือไม่มีแถบเลื่อนให้เห็น)
 const MENU_MAX_H = OPTION_H * 6.5 + 4;
 
-export function SingleSelect({ value, onChange, options, ariaLabel, disabled = false, compact = false, style }: Props) {
+export function SingleSelect({ value, onChange, options, ariaLabel, disabled = false, compact = false, style, id, placeholder, invalid, describedBy }: Props) {
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -60,7 +66,7 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
     setOpen(o => !o);
   }
 
-  const selected = options.find(o => o.value === value) ?? options[0];
+  const selected = options.find(o => o.value === value) ?? (placeholder ? undefined : options[0]);
   const isPlaceholder = !value;
   const fullWidth = !compact;
 
@@ -72,7 +78,8 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
 
   return (
     <>
-      <button ref={btnRef} type="button" onClick={toggle} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+      <button ref={btnRef} id={id} type="button" onClick={toggle} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+        aria-invalid={invalid || undefined} aria-describedby={describedBy}
         onKeyDown={e => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !open) { e.preventDefault(); toggle(); } }}
         className="wt-input justify-between"
         style={{
@@ -82,7 +89,7 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
         }}>
         <span className="flex items-center gap-2 min-w-0" style={{ color: isPlaceholder ? "var(--wt-muted)" : "var(--wt-text)", fontWeight: isPlaceholder ? 400 : 600 }}>
           {!isPlaceholder && selected?.icon && <span className="flex items-center justify-center shrink-0" style={{ width: 18 }}>{selected.icon}</span>}
-          <span className="truncate">{selected?.label}</span>
+          <span className="truncate">{selected?.label ?? placeholder}</span>
         </span>
         <ChevronDown size={16} aria-hidden style={{ color: "var(--wt-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform var(--wt-dur) var(--wt-ease)", flexShrink: 0 }} />
       </button>

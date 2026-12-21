@@ -4,12 +4,13 @@
 
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import {
-  Plus, MoreHorizontal, Trash2, X, Sparkles, Pencil, Search, ChevronDown, Check, Ban, RotateCcw,
+  Plus, MoreHorizontal, Trash2, X, Sparkles, Pencil, Search, Check, Ban, RotateCcw,
   ListTodo, Clock, CircleCheck, Timer, CalendarDays, type LucideIcon,
 } from "lucide-react";
 import { makeId } from "../lib/id";
 import { DatePicker } from "./DatePicker";
 import { SingleSelect } from "./SingleSelect";
+import { MultiSelect } from "./MultiSelect";
 import { Tooltip } from "./Tooltip";
 import { CancelDialog } from "./CancelDialog";
 import { HoursStepper } from "./HoursStepper";
@@ -18,7 +19,6 @@ import { fmtDateTH, fmtHours } from "../lib/format";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { useMenuFocus } from "../lib/useMenuFocus";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
-import { useListboxFocus } from "../lib/useListboxFocus";
 import type { LogEntry } from "./DailyLog";
 import type { Project, Category } from "../types";
 
@@ -70,103 +70,6 @@ function toggle<T>(arr: T[], v: T): T[] {
 }
 
 type TaskDraft = Omit<Task, "id" | "createdAt">;
-
-/** เลือกแท็กได้หลายตัวจาก master (dropdown + checkbox)
- *  กล่องรายการลอย (position: fixed) แบบเดียวกับ SingleSelect — ไม่ต่อท้ายในฟอร์ม
- *  (เดิมต่อท้ายในฟอร์ม → เปิดแล้วรายการไปอยู่ใต้ขอบ popup มองไม่เห็น) และพลิกขึ้นถ้าด้านล่างไม่พอ */
-const TAG_ROW_H = 40;
-const TAG_LIST_MAX_H = TAG_ROW_H * 5.5 + 4; // แถวที่ 6 โผล่ครึ่งแถว บอกว่าเลื่อนดูต่อได้
-const TAG_SEARCH_H = 53;
-function TagMultiSelect({ id, options, value, onChange }: { id?: string; options: string[]; value: string[]; onChange: (next: string[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState("");
-  const [rect, setRect] = useState<DOMRect | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const close = () => { setOpen(false); setFilter(""); };
-  const panelRef = useListboxFocus<HTMLDivElement>(open, close, () => btnRef.current);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
-    // ปิดเมื่อหน้า/ฟอร์มเลื่อน (กันกล่องหลุดจากปุ่ม) — ยกเว้นเลื่อนในกล่องรายการเอง
-    const onScroll = (e: Event) => { if (panelRef.current?.contains(e.target as Node)) return; close(); };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
-  useEscapeLayer(open, () => { close(); btnRef.current?.focus(); });
-
-  // รวม options ของ master กับที่เลือกไว้ (เผื่อแท็กที่เลือกถูกปิด/ลบจาก master แล้ว)
-  const all = Array.from(new Set([...options, ...value]));
-  const f = filter.trim().toLowerCase();
-  const shown = all.filter(t => !f || t.toLowerCase().includes(f)).sort();
-  const hasSearch = all.length > 6;
-
-  function toggleOpen() {
-    if (open) { close(); return; }
-    if (btnRef.current) setRect(btnRef.current.getBoundingClientRect());
-    setOpen(true);
-  }
-
-  // ตำแหน่งกล่อง: พลิกขึ้นถ้าด้านล่างไม่พอ (ยึดขอบล่างไว้ → พิมพ์ค้นหาแล้วกล่องหดเข้าหาปุ่ม)
-  const estHeight = (hasSearch ? TAG_SEARCH_H : 0) + Math.min(TAG_LIST_MAX_H, Math.max(1, all.length) * TAG_ROW_H + 8);
-  const below = rect ? window.innerHeight - rect.bottom : 0;
-  const openUp = rect ? below < estHeight + 12 && rect.top > below : false;
-
-  return (
-    <div ref={ref}>
-      <button ref={btnRef} id={id} type="button" onClick={toggleOpen} aria-haspopup="listbox" aria-expanded={open} className="wt-input justify-between"
-        onKeyDown={e => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !open) { e.preventDefault(); toggleOpen(); } }}>
-        <span style={{ color: value.length ? "var(--wt-text)" : "var(--wt-muted)", fontWeight: value.length ? 600 : 400 }}>
-          {value.length ? `เลือกแล้ว ${value.length} แท็ก` : "เลือกแท็ก..."}
-        </span>
-        <ChevronDown size={16} aria-hidden style={{ color: "var(--wt-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform var(--wt-dur) var(--wt-ease)", flexShrink: 0 }} />
-      </button>
-
-      {open && rect && (
-        <div ref={panelRef} className="wt-popover overflow-hidden"
-          style={{
-            position: "fixed",
-            left: rect.left,
-            width: rect.width,
-            top: openUp ? undefined : rect.bottom + 6,
-            bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
-            zIndex: 91,
-          }}>
-          {hasSearch && (
-            <div className="p-2" style={{ borderBottom: "1px solid var(--wt-border)" }}>
-              <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="ค้นหาแท็ก..." aria-label="ค้นหาแท็ก" tabIndex={-1}
-                className="wt-input" style={{ minHeight: 36 }} />
-            </div>
-          )}
-          <div role="listbox" aria-multiselectable="true" aria-label="แท็ก" className="p-1" style={{ maxHeight: TAG_LIST_MAX_H, overflowY: "auto" }}>
-            {shown.length === 0 && (
-              <p className="px-3 py-3 text-center" style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)" }}>
-                {all.length === 0 ? "ยังไม่มีแท็ก — เพิ่มที่ ตั้งค่า → แท็ก" : "ไม่พบแท็ก"}
-              </p>
-            )}
-            {shown.map(t => {
-              const checked = value.includes(t);
-              return (
-                <button key={t} type="button" role="option" aria-selected={checked} tabIndex={-1} onClick={() => onChange(toggle(value, t))}
-                  className="wt-option">
-                  <span className="wt-checkbox" data-checked={checked}>{checked && <Check size={12} strokeWidth={3} aria-hidden />}</span>
-                  <span className="truncate">{t}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 interface TaskModalProps {
   status: Status;
@@ -316,7 +219,11 @@ function TaskModal({ status, initial, availableTags, availableProjects, availabl
 
           <div>
             <label htmlFor="task-tags" className="wt-label">แท็ก</label>
-            <TagMultiSelect id="task-tags" options={availableTags} value={tags} onChange={setTags} />
+            {/* รวมแท็กของ master กับที่เลือกไว้ (เผื่อแท็กที่เลือกถูกปิด/ลบจาก master แล้ว) */}
+            <MultiSelect id="task-tags" ariaLabel="แท็ก" placeholder="เลือกแท็ก..." searchLabel="ค้นหาแท็ก"
+              emptyText="ยังไม่มีแท็ก — เพิ่มที่ ตั้งค่า → แท็ก" summary={sel => `เลือกแล้ว ${sel.length} แท็ก`}
+              options={Array.from(new Set([...availableTags, ...tags])).sort().map(t => ({ value: t, label: t }))}
+              value={tags} onChange={setTags} />
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {tags.map(t => (
@@ -493,7 +400,6 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
   const [editing, setEditing] = useState<Task | null>(null);
   const [query, setQuery] = useState("");
   const [priFilter, setPriFilter] = useState<Priority[]>([]);
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<Status | null>(null);
   const [menu, setMenu] = useState<{ task: Task; x: number; y: number; top: number; trigger: HTMLElement } | null>(null);
@@ -559,17 +465,16 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
   }
 
   const q = query.trim().toLowerCase();
-  const allTags = Array.from(new Set(tasks.flatMap(t => t.tags))).sort();
   // ชั่วโมงรวมที่ลงให้แต่ละงาน (จากบันทึกรายวัน)
   const hoursByTask = new Map<string, number>();
   for (const e of logEntries) if (e.taskId) hoursByTask.set(e.taskId, (hoursByTask.get(e.taskId) ?? 0) + e.hours);
   const projectById = new Map(availableProjects.map(p => [p.id, p]));
   const categoryById = new Map(availableCategories.map(c => [c.id, c]));
-  const filterActive = !!q || priFilter.length > 0 || tagFilter.length > 0;
+  // ไม่มีแถวกรองตามแท็กแล้ว — หาแท็กได้จากช่องค้นหา (ค้นทั้งชื่องาน รายละเอียด และแท็ก)
+  const filterActive = !!q || priFilter.length > 0;
   const matches = (t: Task) =>
     (!q || t.title.toLowerCase().includes(q) || (t.description?.toLowerCase().includes(q) ?? false) || t.tags.some(tag => tag.toLowerCase().includes(q)))
-    && (priFilter.length === 0 || priFilter.includes(t.priority))
-    && (tagFilter.length === 0 || t.tags.some(tag => tagFilter.includes(tag)));
+    && (priFilter.length === 0 || priFilter.includes(t.priority));
 
   // คอลัมน์ "เสร็จสิ้น" โชว์เฉพาะงานที่เสร็จภายใน DONE_VISIBLE_DAYS วันล่าสุด
   // (งานเก่าที่ไม่มี completedAt ใช้ createdAt เป็นตัวแทน) — งานที่ซ่อนยังอยู่ในระบบ แค่ไม่แสดงบนบอร์ด
@@ -620,7 +525,7 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
             })}
           </div>
           {filterActive && (
-            <button onClick={() => { setQuery(""); setPriFilter([]); setTagFilter([]); }}
+            <button onClick={() => { setQuery(""); setPriFilter([]); }}
               className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-brand-ink)", gap: "0.25rem" }}>
               <X size={14} aria-hidden /> ล้างตัวกรอง
             </button>
@@ -631,15 +536,6 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
             </button>
           )}
         </div>
-        {allTags.length > 0 && (
-          <div role="group" aria-label="กรองตามแท็ก" className="flex flex-wrap items-center gap-1.5">
-            {allTags.map(tag => (
-              <button key={tag} onClick={() => setTagFilter(f => toggle(f, tag))} aria-pressed={tagFilter.includes(tag)} className="wt-chip">
-                #{tag}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Columns */}

@@ -579,6 +579,10 @@ label:has(> input:focus-visible) .wt-checkbox { outline: 2px solid var(--wt-focu
 .wt-input::placeholder { color: var(--wt-muted); opacity: 1; }
 .wt-input:focus-visible,
 .wt-input[aria-expanded="true"] { border-color: var(--wt-brand); box-shadow: 0 0 0 3px var(--wt-brand-soft); outline: none; }
+/* ช่องที่ต้องกรอก/เลือกแต่ยังว่าง (หลังกดบันทึก) — คู่กับข้อความ error สี danger-ink ใต้ช่อง */
+.wt-input[aria-invalid="true"] { border-color: var(--wt-danger); }
+.wt-input[aria-invalid="true"]:focus-visible,
+.wt-input[aria-invalid="true"][aria-expanded="true"] { border-color: var(--wt-danger); box-shadow: 0 0 0 3px var(--wt-danger-soft); }
 textarea.wt-input { min-height: 0; padding: 0.625rem 0.875rem; line-height: 1.6; resize: none; }
 /* .wt-input on a <button> (select / date triggers) */
 button.wt-input { display: inline-flex; align-items: center; gap: 0.5rem; text-align: left; cursor: pointer; }

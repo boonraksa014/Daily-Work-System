@@ -11,6 +11,7 @@ import {
 import { useData } from "@/lib/store";
 import { Tooltip } from "@/components/Tooltip";
 import { DatePicker } from "@/components/DatePicker";
+import { MultiSelect } from "@/components/MultiSelect";
 import { EmptyState, SectionHead } from "@/components/Section";
 import { fmtHours } from "@/lib/format";
 import type { Status } from "@/components/KanbanBoard";
@@ -58,11 +59,9 @@ function fmtDateTime(s?: string) {
   return new Date(s).toLocaleString("th-TH", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-const FILTER_LABEL = { fontSize: "var(--wt-text-sm)", fontWeight: 700, color: "var(--wt-text)", whiteSpace: "nowrap" } as const;
-
 export default function ProjectTasksPage() {
   const { tasks, logEntries, projects } = useData();
-  const [selected, setSelected] = useState<Set<string>>(new Set()); // ว่าง = ทุกโปรเจกต์
+  const [selected, setSelected] = useState<string[]>([]); // ว่าง = ทุกโปรเจกต์
   const [query, setQuery] = useState("");
   const [updatedFrom, setUpdatedFrom] = useState(""); // YYYY-MM-DD ("" = ไม่จำกัด)
   const [updatedTo, setUpdatedTo] = useState("");
@@ -98,16 +97,23 @@ export default function ProjectTasksPage() {
   }, [tasks, logEntries]);
 
   const hasUnassigned = allRows.some(r => projKey(r.projectId) === NONE);
-  const filterChips = [
-    ...[...projects].sort((a, b) => a.name.localeCompare(b.name)).map(p => ({ key: p.id, name: p.name, color: p.color })),
-    ...(hasUnassigned ? [{ key: NONE, name: "ไม่ระบุโปรเจกต์", color: "var(--wt-muted)" }] : []),
+  // ตัวเลือกของ dropdown โปรเจกต์ (เลือกได้หลายตัว) — โปรเจกต์ที่ปิดใช้งานยังกรองได้ (มีงานเก่า) แต่แสดงแบบขาวดำ
+  const projectOptions = [
+    // เปิดใช้งานก่อน (เรียงตามชื่อ) → ปิดใช้งาน → "ไม่ระบุโปรเจกต์" ท้ายสุด
+    ...[...projects].sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name)).map(p => ({
+      value: p.id,
+      label: p.name + (!p.isActive ? " (ปิดใช้งาน)" : ""),
+      icon: <span className="wt-dot" style={{ width: 10, height: 10, background: p.color }} />,
+      dim: !p.isActive,
+    })),
+    ...(hasUnassigned ? [{ value: NONE, label: "ไม่ระบุโปรเจกต์", icon: <span className="wt-dot" style={{ width: 10, height: 10, background: "var(--wt-muted)" }} /> }] : []),
   ];
 
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => {
     return allRows
       .filter(r => {
-        if (selected.size > 0 && !selected.has(projKey(r.projectId))) return false;
+        if (selected.length > 0 && !selected.includes(projKey(r.projectId))) return false;
         if (q && !r.title.toLowerCase().includes(q) && !r.description.toLowerCase().includes(q)) return false;
         if (updatedFrom || updatedTo) {
           const d = dayKey(r.updated);
@@ -128,45 +134,32 @@ export default function ProjectTasksPage() {
   const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
   // ชั่วโมงรวม: ไม่นับบันทึกรายวันที่ยกเลิก (แถวงานคิดจากบันทึกที่ไม่ยกเลิกอยู่แล้ว)
   const totalHours = filtered.reduce((s, r) => s + (r.kind === "log" && r.status === CANCELLED ? 0 : r.hours), 0);
-  const anyFilter = selected.size > 0 || !!q || !!updatedFrom || !!updatedTo;
+  const anyFilter = selected.length > 0 || !!q || !!updatedFrom || !!updatedTo;
 
-  const toggle = (key: string) => setSelected(prev => {
-    const next = new Set(prev);
-    if (next.has(key)) next.delete(key); else next.add(key);
-    return next;
-  });
-  const clearAll = () => { setSelected(new Set()); setQuery(""); setUpdatedFrom(""); setUpdatedTo(""); };
+  const clearAll = () => { setSelected([]); setQuery(""); setUpdatedFrom(""); setUpdatedTo(""); };
 
   return (
     <div className="space-y-4">
       {/* Header + filters */}
       <section aria-labelledby="pt-title" className="wt-card">
         <SectionHead id="pt-title" icon={Layers} title="งานตามโปรเจกต์"
-          subtitle={<>งาน Kanban + บันทึกรายวัน แยกตามโปรเจกต์ · <span aria-live="polite">{filtered.length} รายการ · รวม {fmtHours(totalHours)} ชม.</span></>} />
+          subtitle={<>งาน Kanban + บันทึกรายวัน แยกตามโปรเจกต์ · <span aria-live="polite">{filtered.length} รายการ · รวม {fmtHours(totalHours)} ชม.</span></>}
+          action={anyFilter && (
+            // อยู่มุมขวาบนของการ์ด (ไม่ต่อท้ายแถวตัวกรอง → แถวตัวกรองไม่ขยับ/ไม่ตกบรรทัดตอนปุ่มโผล่)
+            <button type="button" onClick={clearAll} className="wt-btn wt-btn--sm wt-btn--ghost shrink-0" style={{ color: "var(--wt-brand-ink)", gap: "0.25rem" }}>
+              <X size={14} aria-hidden /> ล้างตัวกรอง
+            </button>
+          )} />
 
-        <div className="flex flex-col gap-4">
-          <div role="group" aria-labelledby="pt-proj-label" className="flex flex-wrap items-center gap-2">
-            <span id="pt-proj-label" style={FILTER_LABEL}>โปรเจกต์</span>
-            {filterChips.length === 0 && <span style={{ fontSize: "var(--wt-text-sm)", color: "var(--wt-muted)" }}>ยังไม่มีโปรเจกต์</span>}
-            {filterChips.map(c => (
-              <button key={c.key} type="button" onClick={() => toggle(c.key)} aria-pressed={selected.has(c.key)} className="wt-chip">
-                <span className="wt-dot" style={{ background: c.color }} />
-                {c.name}
-              </button>
-            ))}
-            {selected.size > 0 && (
-              <button type="button" onClick={() => setSelected(new Set())}
-                className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-brand-ink)", gap: "0.25rem" }}>
-                <X size={14} aria-hidden /> ล้างโปรเจกต์
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <div className="relative" style={{ flex: "1 1 240px", maxWidth: 380 }}>
+        {/* แถวตัวกรอง: ค้นหา · โปรเจกต์ · อัปเดตล่าสุด — ทุกช่องมีป้ายชื่อด้านบน ตัวควบคุมเรียงขอบล่างตรงกัน
+            จอแคบ: ขึ้นบรรทัดใหม่เอง (ค้นหาเต็มแถว → โปรเจกต์เต็มแถว → ช่วงวันที่ 2 ช่องเท่ากัน) */}
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="min-w-0" style={{ flex: "1 1 260px" }}>
+            <label htmlFor="pt-search" className="wt-label">ค้นหา</label>
+            <div className="relative">
               <Search size={16} aria-hidden className="absolute top-1/2 -translate-y-1/2 left-3 pointer-events-none" style={{ color: "var(--wt-muted)" }} />
-              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นหาหัวข้อ / รายละเอียดงาน..."
-                aria-label="ค้นหางาน" className="wt-input" style={{ paddingLeft: "2.25rem", paddingRight: "2.5rem" }} />
+              <input id="pt-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="หัวข้อ / รายละเอียดงาน..."
+                className="wt-input" style={{ paddingLeft: "2.25rem", paddingRight: "2.5rem" }} />
               {query && (
                 <button type="button" onClick={() => setQuery("")} aria-label="ล้างคำค้นหา"
                   className="wt-icon-btn wt-icon-btn--sm absolute top-1/2 -translate-y-1/2 right-1">
@@ -174,21 +167,30 @@ export default function ProjectTasksPage() {
                 </button>
               )}
             </div>
+          </div>
 
-            {/* กรองตามวันที่อัปเดตล่าสุด — เลือกฝั่งเดียวก็ได้ */}
-            <div role="group" aria-labelledby="pt-date-label" className="flex flex-wrap items-center gap-2">
-              <span id="pt-date-label" style={FILTER_LABEL}>อัปเดตล่าสุด</span>
-              <DatePicker value={updatedFrom} max={updatedTo || undefined} onChange={setUpdatedFrom}
-                clearable placeholder="ตั้งแต่" ariaLabel="อัปเดตล่าสุดตั้งแต่วันที่" />
-              <span style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700, color: "var(--wt-muted)" }}>ถึง</span>
-              <DatePicker value={updatedTo} min={updatedFrom || undefined} onChange={setUpdatedTo}
-                clearable placeholder="ถึงวันที่" ariaLabel="อัปเดตล่าสุดถึงวันที่" />
-              {(updatedFrom || updatedTo) && (
-                <button type="button" onClick={() => { setUpdatedFrom(""); setUpdatedTo(""); }}
-                  className="wt-btn wt-btn--sm wt-btn--ghost" style={{ color: "var(--wt-brand-ink)", gap: "0.25rem" }}>
-                  <X size={14} aria-hidden /> ล้างวันที่
-                </button>
-              )}
+          <div className="w-full sm:w-60">
+            <label htmlFor="pt-project" className="wt-label">โปรเจกต์</label>
+            <MultiSelect id="pt-project" ariaLabel="โปรเจกต์" placeholder="ทุกโปรเจกต์" searchLabel="ค้นหาโปรเจกต์"
+              emptyText="ยังไม่มีโปรเจกต์" options={projectOptions} value={selected} onChange={setSelected}
+              summary={sel => sel.length === 1
+                ? <>{sel[0].icon}<span className="truncate">{sel[0].label}</span></>
+                : <span className="truncate">{sel.length} โปรเจกต์</span>} />
+          </div>
+
+          {/* กรองตามวันที่อัปเดตล่าสุด — เลือกฝั่งเดียวก็ได้ */}
+          <div role="group" aria-labelledby="pt-date-label" className="w-full sm:w-auto">
+            <span id="pt-date-label" className="wt-label">อัปเดตล่าสุด</span>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 sm:flex-none sm:w-40">
+                <DatePicker value={updatedFrom} max={updatedTo || undefined} onChange={setUpdatedFrom} block
+                  clearable placeholder="ตั้งแต่" ariaLabel="อัปเดตล่าสุดตั้งแต่วันที่" />
+              </div>
+              <span aria-hidden style={{ fontSize: "var(--wt-text-sm)", fontWeight: 700, color: "var(--wt-muted)" }}>ถึง</span>
+              <div className="flex-1 sm:flex-none sm:w-40">
+                <DatePicker value={updatedTo} min={updatedFrom || undefined} onChange={setUpdatedTo} block
+                  clearable placeholder="ถึงวันที่" ariaLabel="อัปเดตล่าสุดถึงวันที่" />
+              </div>
             </div>
           </div>
         </div>
