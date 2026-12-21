@@ -156,6 +156,8 @@
   --wt-brand-ink: #6d28d9;      /* brand-colored text/icons on card or soft */
   --wt-on-brand: #ffffff;
   --wt-brand-gradient: linear-gradient(135deg, #2f6bff 0%, #8b3df0 50%, #e83e9c 100%);
+  /* Dark veil laid over the gradient wherever it carries text, so white text stays ≥ 4.5:1 */
+  --wt-hero-shade: linear-gradient(rgba(24, 14, 66, 0.3), rgba(24, 14, 66, 0.3));
   --wt-wordmark-accent: #ec4899; /* "Flow" in the wordmark only (large/bold text) */
   --wt-focus: #7c3aed;
 }
@@ -246,10 +248,29 @@
 
 /* Keyboard focus ring, app-wide. Mouse clicks don't trigger it.
    In this layer so a component can swap it for its own ring (see .wt-input). */
-:where(button, a, input, textarea, select, [role="menuitem"], [tabindex]):focus-visible {
+:where(button, a, input, textarea, select, [role="menuitem"], [tabindex]:not([tabindex="-1"])):focus-visible {
   outline: 2px solid var(--wt-focus);
   outline-offset: 2px;
 }
+/* Items inside a clipped popover (menu, dropdown list): draw the ring inside so overflow:hidden doesn't cut it. */
+.wt-menu-item:focus-visible, .wt-option:focus-visible { outline-offset: -2px; }
+
+/* "ข้ามไปเนื้อหาหลัก" — first Tab stop; hidden until it gets keyboard focus. */
+.wt-skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 60;
+  padding: 0.625rem 1rem;
+  border-radius: var(--wt-r-md);
+  background: var(--wt-brand);
+  color: var(--wt-on-brand);
+  font-size: var(--wt-text-base);
+  font-weight: 700;
+  box-shadow: var(--wt-shadow-pop);
+  transform: translateY(-200%);
+}
+.wt-skip-link:focus-visible { transform: none; }
 
 /* hover/active states that inline styles can't express */
 .wt-nav-item {
@@ -352,6 +373,7 @@
   font-weight: 700;
   line-height: 1.3;
   white-space: nowrap;
+  min-height: 24px;
 }
 .wt-badge > svg { flex-shrink: 0; }
 .wt-badge--todo    { background: var(--wt-todo-soft);    color: var(--wt-todo-ink); }
@@ -722,6 +744,18 @@ button.wt-input:disabled { opacity: 0.5; cursor: not-allowed; }
   animation: wt-fade-in var(--wt-dur-fast) var(--wt-ease);
 }
 
+/* Touch screens (phones/tablets): finger-sized targets and 16px inputs.
+   iOS Safari zooms the page when an input under 16px gets focus. */
+@media (pointer: coarse) {
+  .wt-icon-btn { width: 44px; height: 44px; }
+  .wt-icon-btn--sm { width: 40px; height: 40px; }
+  .wt-btn { min-height: 44px; }
+  .wt-btn--sm, .wt-chip, .wt-segment > button, .wt-col-add { min-height: 40px; }
+  .wt-input,
+  input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]),
+  textarea, select { font-size: 16px; }
+}
+
 } /* end @layer components */
 
 /* Unlayered on purpose: it must outrank the Tailwind utility .bg-white. */
@@ -812,6 +846,12 @@ button.wt-input:disabled { opacity: 0.5; cursor: not-allowed; }
     font-size: var(--text-base);
     font-weight: var(--font-weight-medium);
     line-height: 1.5;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"], [role="option"], [role="switch"], [role="tab"] {
+    cursor: pointer;
   }
 
   button {

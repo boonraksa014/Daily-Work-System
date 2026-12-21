@@ -13,6 +13,9 @@ import {
 import { useData } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
+import { readableOn } from "@/lib/color";
+import { useMenuFocus } from "@/lib/useMenuFocus";
+import { useEscapeLayer } from "@/lib/useEscapeLayer";
 
 // ── เมนูหลักด้านซ้าย ──
 // อยากเพิ่ม/แก้/ลบเมนู: แก้ที่ array นี้ (href = ที่อยู่หน้า, label = ข้อความ, icon = ไอคอนจาก lucide-react)
@@ -50,14 +53,34 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const accountBtnRef = useRef<HTMLButtonElement>(null);
+  const accountMenuRef = useMenuFocus<HTMLDivElement>(menuOpen, () => setMenuOpen(false), () => accountBtnRef.current);
+  const openNavBtnRef = useRef<HTMLButtonElement>(null);
+  const closeNavBtnRef = useRef<HTMLButtonElement>(null);
+
+  // เมนูซ้ายบนจอเล็ก (drawer): เปิดแล้วโฟกัสปุ่มปิด, Esc/ปุ่ม X ปิดแล้วโฟกัสกลับปุ่มเปิดเมนู
+  // (คืนโฟกัสใน effect เพราะปุ่มเปิดเมนูอยู่ในส่วนที่ inert ตอน drawer เปิด — ต้องรอให้ปิดก่อนถึงโฟกัสได้)
+  const returnNavFocus = useRef(false);
+  useEffect(() => {
+    if (sidebarOpen) closeNavBtnRef.current?.focus({ preventScroll: true });
+    else if (returnNavFocus.current) { returnNavFocus.current = false; openNavBtnRef.current?.focus(); }
+  }, [sidebarOpen]);
+  const closeSidebar = () => { returnNavFocus.current = true; setSidebarOpen(false); };
+  useEscapeLayer(sidebarOpen, closeSidebar);
+  // ขยายจอจนเป็น desktop ขณะ drawer เปิด → ปิด drawer (ไม่งั้นเนื้อหาจะค้างเป็น inert)
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => { if (mq.matches) setSidebarOpen(false); };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
+    // คลิกนอกเมนู = ปิด (Esc / Tab / ลูกศร: useMenuFocus)
     const onDown = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
     window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
+    return () => window.removeEventListener("mousedown", onDown);
   }, [menuOpen]);
 
   const isDark = resolvedTheme === "dark";
@@ -73,9 +96,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const doneTasks = activeTasks.filter(t => t.status === "done").length;
   const donePct = activeTasks.length > 0 ? Math.round((doneTasks / activeTasks.length) * 100) : 0;
   const initial = (settings.displayName.trim()[0] ?? "?").toUpperCase();
+  const initialInk = readableOn(settings.avatarColor);
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: "var(--wt-page)", fontFamily: "var(--wt-font)" }}>
+      {/* ลิงก์แรกเมื่อกด Tab: ข้ามเมนูซ้ายไปที่เนื้อหาเลย (มองไม่เห็นจนกว่าจะได้โฟกัสจากคีย์บอร์ด) */}
+      <a href="#main-content" className="wt-skip-link">ข้ามไปเนื้อหาหลัก</a>
+
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-20 lg:hidden" style={{ background: "var(--wt-scrim)", backdropFilter: "blur(4px)" }}
@@ -84,13 +111,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:relative z-30 h-full flex flex-col transition-transform duration-300 shrink-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        // ปิดอยู่บนจอเล็ก = invisible ด้วย → ลิงก์ที่เลื่อนออกนอกจอจะไม่โดน Tab
+        // ตอนปิด: visibility อยู่ใน transition (ซ่อนหลัง slide จบ) · ตอนเปิด: เห็นทันที (โฟกัสปุ่มปิดได้เลย)
+        className={`fixed lg:relative z-30 h-full flex flex-col duration-300 shrink-0 ${sidebarOpen ? "translate-x-0 visible transition-transform" : "-translate-x-full invisible lg:translate-x-0 lg:visible transition-[transform,visibility]"}`}
         style={{ width: 232, background: "var(--wt-card)", borderRight: "1px solid var(--wt-border)" }}
       >
         {/* Logo */}
         <div className="flex items-center justify-between px-5 pt-6 pb-5">
           <Logo iconSize={30} />
-          <button onClick={() => setSidebarOpen(false)} aria-label="ปิดเมนู" className="wt-icon-btn lg:hidden">
+          <button ref={closeNavBtnRef} onClick={closeSidebar} aria-label="ปิดเมนู" className="wt-icon-btn lg:hidden">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
@@ -146,11 +175,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Main */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      {/* inert ตอน drawer เปิด: Tab ไม่หลุดไปปุ่มที่อยู่หลังฉากมืด */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden" inert={sidebarOpen}>
         {/* Header */}
         <header className="flex items-center gap-3 px-4 lg:px-5 shrink-0"
           style={{ minHeight: 64, background: "var(--wt-card)", borderBottom: "1px solid var(--wt-border)" }}>
-          <button onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" className="wt-icon-btn lg:hidden">
+          <button ref={openNavBtnRef} onClick={() => setSidebarOpen(true)} aria-label="เปิดเมนู" aria-expanded={sidebarOpen} className="wt-icon-btn lg:hidden">
             <Menu size={20} aria-hidden="true" />
           </button>
 
@@ -159,7 +189,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               style={{ width: 36, height: 36, borderRadius: "var(--wt-r-md)", background: "var(--wt-brand-soft)", color: "var(--wt-brand-ink)" }}>
               <CurrentIcon size={18} aria-hidden="true" />
             </span>
-            <h2 className="truncate" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-text)", lineHeight: 1.3 }}>{currentNav.label}</h2>
+            <h1 className="truncate" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-text)", lineHeight: 1.3 }}>{currentNav.label}</h1>
           </div>
 
           <div className="ml-auto flex items-center gap-2">
@@ -175,18 +205,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </div>
             <div className="relative" ref={menuRef}>
-              <button onClick={() => setMenuOpen(o => !o)} aria-label="เมนูบัญชี" aria-haspopup="menu" aria-expanded={menuOpen}
-                className="flex items-center justify-center"
-                style={{ width: 40, height: 40, borderRadius: "var(--wt-r-full)", background: settings.avatarColor }}>
-                <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "white" }}>{initial}</span>
+              <button ref={accountBtnRef} onClick={() => setMenuOpen(o => !o)} aria-label="เมนูบัญชี" aria-haspopup="menu" aria-expanded={menuOpen}
+                className="flex items-center justify-center size-10 pointer-coarse:size-11"
+                style={{ borderRadius: "var(--wt-r-full)", background: settings.avatarColor }}>
+                <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: initialInk }}>{initial}</span>
               </button>
 
               {menuOpen && (
-                <div role="menu" className="wt-popover absolute right-0 mt-2 overflow-hidden" style={{ width: 232, zIndex: 40 }}>
+                <div ref={accountMenuRef} role="menu" aria-label="เมนูบัญชี" className="wt-popover absolute right-0 mt-2 overflow-hidden" style={{ width: 232, zIndex: 40 }}>
                   <div className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: "1px solid var(--wt-border)" }}>
                     <span className="flex items-center justify-center shrink-0"
                       style={{ width: 36, height: 36, borderRadius: "var(--wt-r-full)", background: settings.avatarColor }}>
-                      <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "white" }}>{initial}</span>
+                      <span style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: initialInk }}>{initial}</span>
                     </span>
                     <div className="min-w-0">
                       <p className="truncate" style={{ fontSize: "var(--wt-text-base)", fontWeight: 800, color: "var(--wt-text)" }}>{settings.displayName || "ผู้ใช้"}</p>
@@ -212,7 +242,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Content */}
         {/* relative: ให้ element ที่ position:absolute ข้างใน (เช่น .sr-only) อ้างอิง main
             ไม่งั้นจะไปอ้างอิงทั้งหน้าแล้วดันความสูง document จนหน้าต่างทั้งบานเลื่อนได้ */}
-        <main className="relative flex-1 overflow-y-auto p-4 lg:p-5" style={{ scrollbarWidth: "thin", scrollbarColor: "var(--wt-border) transparent" }}>
+        <main id="main-content" tabIndex={-1} className="relative flex-1 overflow-y-auto p-4 lg:p-5" style={{ scrollbarWidth: "thin", scrollbarColor: "var(--wt-border) transparent" }}>
           {children}
         </main>
       </div>

@@ -6,12 +6,13 @@
 
 import { useState, useEffect, useRef } from "react";
 import { ChevronDown, Check } from "lucide-react";
+import { useEscapeLayer } from "@/lib/useEscapeLayer";
 
 export interface SelectOption {
   value: string;
   label: string;
   icon?: React.ReactNode; // emoji หรือจุดสี (ถ้ามี)
-  dim?: boolean; // จาง (เช่น รายการที่ปิดใช้งาน)
+  dim?: boolean; // รายการที่ปิดใช้งาน: ตัวหนังสือสีรอง + ไอคอนขาวดำ (ไม่ใช้ opacity — ตัวหนังสือจะอ่านยาก)
 }
 
 interface Props {
@@ -40,16 +41,15 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
     // ปิดเมื่อเลื่อนหน้า/คอนเทนเนอร์ (กันเมนูหลุดจากปุ่ม) — แต่ไม่ปิดถ้าเลื่อน "ในเมนู" เอง
     const onScroll = (e: Event) => { if (menuRef.current?.contains(e.target as Node)) return; setOpen(false); };
     const onResize = () => setOpen(false);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", onResize);
-    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("keydown", onKey);
     };
   }, [open]);
+  // Esc ปิดแค่ dropdown (ไม่ปิดฟอร์มที่อยู่ข้างหลัง) แล้วโฟกัสกลับที่ปุ่ม
+  useEscapeLayer(open, () => { setOpen(false); btnRef.current?.focus(); });
 
   function toggle() {
     if (disabled) return;
@@ -101,10 +101,10 @@ export function SingleSelect({ value, onChange, options, ariaLabel, disabled = f
                 const sel = o.value === value;
                 return (
                   <button key={o.value || "__empty"} type="button" role="option" aria-selected={sel}
-                    onClick={() => { onChange(o.value); setOpen(false); }}
-                    className="wt-option" style={{ opacity: o.dim ? 0.55 : 1 }}>
-                    <span className="flex items-center justify-center shrink-0" style={{ width: 18 }}>{o.icon}</span>
-                    <span className="flex-1 truncate" style={{ color: o.value ? "var(--wt-text)" : "var(--wt-muted)" }}>{o.label}</span>
+                    onClick={() => { onChange(o.value); setOpen(false); btnRef.current?.focus(); }}
+                    className="wt-option">
+                    <span className="flex items-center justify-center shrink-0" style={{ width: 18, filter: o.dim ? "grayscale(1)" : undefined }}>{o.icon}</span>
+                    <span className="flex-1 truncate" style={{ color: o.value && !o.dim ? "var(--wt-text)" : "var(--wt-muted)" }}>{o.label}</span>
                     {sel && <Check size={16} aria-hidden className="shrink-0" style={{ color: "var(--wt-brand-ink)" }} />}
                   </button>
                 );

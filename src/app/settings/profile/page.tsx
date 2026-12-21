@@ -4,9 +4,11 @@ import { Check, LogOut, Palette, User } from "lucide-react";
 import { useData } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { SettingRow, SettingsCard } from "@/components/SettingsUI";
+import { readableOn } from "@/lib/color";
 
 // สีให้เลือกเป็น "ข้อมูลของผู้ใช้" (เก็บเป็น hex ใน settings) ไม่ใช่ token ของธีม
-const SWATCHES = ["#7c3aed", "#ec4899", "#0ea5e9", "#059669", "#d97706", "#db2777", "#0891b2", "#475569"];
+// ทุกสีผ่าน contrast ≥ 4.5:1 กับตัวอักษรขาว (สีที่ผู้ใช้กำหนดเองใช้ readableOn() เลือกสีตัวอักษรให้)
+const SWATCHES = ["#7c3aed", "#db2777", "#0369a1", "#047857", "#b45309", "#a21caf", "#0e7490", "#475569"];
 
 export default function ProfileSettingsPage() {
   const { settings, updateSettings } = useData();
@@ -19,7 +21,7 @@ export default function ProfileSettingsPage() {
       <div className="flex items-center gap-4 p-4 mb-2" style={{ background: "var(--wt-soft)", borderRadius: "var(--wt-r-md)" }}>
         <div aria-hidden className="flex items-center justify-center shrink-0"
           style={{ width: 56, height: 56, borderRadius: "var(--wt-r-full)", background: settings.avatarColor, boxShadow: "var(--wt-shadow-card)" }}>
-          <span style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, color: "#fff" }}>{initial}</span>
+          <span style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, color: readableOn(settings.avatarColor) }}>{initial}</span>
         </div>
         <div className="min-w-0">
           <p className="truncate" style={{ fontSize: "var(--wt-text-md)", fontWeight: 800, color: "var(--wt-text)" }}>{settings.displayName || "—"}</p>

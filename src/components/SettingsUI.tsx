@@ -39,12 +39,13 @@ export function SettingRow({ id, label, hint, htmlFor, children }: {
 }
 
 /** แถวรายการ (หมวดหมู่ / โปรเจกต์ / แท็ก / ผู้ใช้): พื้น soft มุม 12 · ปุ่มด้านขวามองเห็นตลอด (ไม่ซ่อนรอ hover — มือถือไม่มี hover)
- *  dim = ปิดใช้งาน → จางเฉพาะส่วนข้อมูล ปุ่มยังคมชัดให้กดเปิดกลับได้
+ *  dim = ปิดใช้งาน → ส่วนข้อมูลเป็นขาวดำ (สีจุด/emoji หายไป) แต่ตัวหนังสือยังเข้มพอ (ไม่ใช้ opacity เพราะทำให้ contrast ต่ำกว่า 4.5:1)
+ *        ปุ่มด้านขวายังเป็นสีปกติให้กดเปิดกลับได้
  *  infoMin = ความกว้างขั้นต่ำของส่วนข้อมูลก่อนปุ่มจะตกบรรทัด (แถวที่มีปุ่มเยอะ เช่น ผู้ใช้ ให้ใส่มากขึ้น) */
 export function ListRow({ dim, actions, children, style, infoMin = 120 }: { dim?: boolean; actions?: ReactNode; children: ReactNode; style?: CSSProperties; infoMin?: number }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3" style={{ background: "var(--wt-soft)", borderRadius: "var(--wt-r-md)", ...style }}>
-      <div className="flex items-center gap-3 min-w-0 flex-1" style={{ flexBasis: infoMin, opacity: dim ? 0.55 : 1 }}>{children}</div>
+      <div className="flex items-center gap-3 min-w-0 flex-1" style={{ flexBasis: infoMin, filter: dim ? "grayscale(1)" : undefined }}>{children}</div>
       {actions && <div className="flex items-center gap-1 ml-auto shrink-0">{actions}</div>}
     </li>
   );

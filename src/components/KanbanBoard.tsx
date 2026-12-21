@@ -15,6 +15,9 @@ import { CancelDialog } from "./CancelDialog";
 import { HoursStepper } from "./HoursStepper";
 import { todayStr, toDateStr } from "../lib/date";
 import { fmtDateTH, fmtHours } from "../lib/format";
+import { useDialogFocus } from "../lib/useDialogFocus";
+import { useMenuFocus } from "../lib/useMenuFocus";
+import { useEscapeLayer } from "../lib/useEscapeLayer";
 import type { LogEntry } from "./DailyLog";
 import type { Project, Category } from "../types";
 
@@ -79,6 +82,7 @@ function TagMultiSelect({ id, options, value, onChange }: { id?: string; options
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
   }, [open]);
+  useEscapeLayer(open, () => { setOpen(false); ref.current?.querySelector<HTMLElement>("button")?.focus(); });
 
   // รวม options ของ master กับที่เลือกไว้ (เผื่อแท็กที่เลือกถูกปิด/ลบจาก master แล้ว)
   const all = Array.from(new Set([...options, ...value]));
@@ -143,6 +147,7 @@ interface TaskModalProps {
 
 function TaskModal({ status, initial, availableTags, availableProjects, availableCategories, taskLogs = [], onUpdateLogHours, onLogTime, onSubmit, onClose }: TaskModalProps) {
   const isEdit = !!initial;
+  const boxRef = useDialogFocus<HTMLDivElement>();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [priority, setPriority] = useState<Priority>(initial?.priority ?? "medium");
@@ -160,11 +165,7 @@ function TaskModal({ status, initial, availableTags, availableProjects, availabl
   // แสดงเฉพาะหมวดที่เปิดใช้งาน — แต่คงหมวดที่เลือกไว้แม้ถูกปิด (กรณีแก้งานเก่า)
   const pickableCategories = availableCategories.filter(c => c.isActive || c.id === categoryId);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(true, onClose);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -193,7 +194,7 @@ function TaskModal({ status, initial, availableTags, availableProjects, availabl
 
   return (
     <div className="wt-scrim" style={{ zIndex: 50 }} onClick={onClose}>
-      <div className="wt-dialog flex flex-col overflow-hidden" style={{ maxWidth: "28rem", padding: 0, maxHeight: "90vh" }}
+      <div ref={boxRef} className="wt-dialog flex flex-col overflow-hidden" style={{ maxWidth: "28rem", padding: 0, maxHeight: "90vh" }}
         onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
         <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3 shrink-0" style={{ borderBottom: "1px solid var(--wt-border)" }}>
           <div className="flex items-center gap-3 min-w-0">
@@ -353,7 +354,7 @@ interface TaskCardProps {
   loggedHours: number; // ชั่วโมงรวมที่ลงในบันทึกรายวันให้งานนี้
   project?: Project; // โปรเจกต์ที่งานนี้สังกัด (ถ้ามี)
   category?: Category; // หมวดหมู่ของงานนี้ (ถ้ามี)
-  onOpenMenu: (task: Task, anchor: DOMRect) => void;
+  onOpenMenu: (task: Task, trigger: HTMLElement) => void;
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
   isDragging: boolean;
@@ -370,15 +371,16 @@ function TaskCard({ task, loggedHours, project, category, onOpenMenu, onDragStar
       onDragStart={() => onDragStart(task.id)}
       onDragEnd={onDragEnd}
       className="wt-kcard group relative cursor-grab active:cursor-grabbing"
-      style={{ opacity: isDragging ? 0.4 : (cancelled ? 0.6 : 1) }}
+      // ยกเลิกแล้ว: พื้น soft + ป้าย + ขีดฆ่า (ไม่ใช้ opacity — ทำให้ตัวหนังสืออ่านยาก); opacity ใช้เฉพาะตอนลากอยู่
+      style={{ opacity: isDragging ? 0.4 : 1, background: cancelled ? "var(--wt-soft)" : undefined }}
     >
       <div className="p-3.5">
         <div className="flex items-start gap-2">
           <p className="flex-1 min-w-0" style={{ fontSize: "var(--wt-text-base)", fontWeight: 700, lineHeight: 1.45, overflowWrap: "anywhere", color: cancelled ? "var(--wt-muted)" : "var(--wt-text)", textDecoration: cancelled ? "line-through" : "none" }}>{task.title}</p>
           <button
-            onClick={e => { e.stopPropagation(); onOpenMenu(task, e.currentTarget.getBoundingClientRect()); }}
+            onClick={e => { e.stopPropagation(); onOpenMenu(task, e.currentTarget); }}
             aria-label={`ตัวเลือกของงาน ${task.title}`} aria-haspopup="menu"
-            className="wt-icon-btn wt-icon-btn--sm shrink-0 -mr-1.5 -mt-1 opacity-60 group-hover:opacity-100 focus-visible:opacity-100">
+            className="wt-icon-btn wt-icon-btn--sm shrink-0 -mr-1.5 -mt-1 opacity-60 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100">
             <MoreHorizontal size={16} aria-hidden />
           </button>
         </div>
@@ -455,22 +457,21 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<Status | null>(null);
-  const [menu, setMenu] = useState<{ task: Task; x: number; y: number; top: number } | null>(null);
+  const [menu, setMenu] = useState<{ task: Task; x: number; y: number; top: number; trigger: HTMLElement } | null>(null);
+  // คีย์บอร์ด: เปิดแล้วโฟกัสรายการแรก, ลูกศรเลื่อน, Esc/Tab ปิดแล้วกลับไปที่ปุ่ม ⋯ (เมนูอยู่ท้ายบอร์ด กด Tab ไปไม่ถึง)
+  const menuBoxRef = useMenuFocus<HTMLDivElement>(!!menu, () => setMenu(null), () => menu?.trigger);
   const [cancelling, setCancelling] = useState<Task | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
 
-  // Close the task menu on outside click, scroll, resize, or Escape.
+  // Close the task menu on outside click, scroll or resize (Escape: useMenuFocus).
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", onKey);
     };
   }, [menu]);
 
@@ -603,7 +604,7 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
       </div>
 
       {/* Columns */}
-      <div className="flex gap-4 flex-1 min-h-0 overflow-x-auto pb-2">
+      <div className="flex gap-4 flex-1 min-h-0 overflow-x-auto pb-2 snap-x snap-proximity">
         {STATUSES.map(colId => {
           const col = COLUMN_CONFIG[colId];
           const ColIcon = col.icon;
@@ -612,7 +613,7 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
           const isOver = dragOverCol === colId;
 
           return (
-            <div key={colId} className="flex-1 min-w-[280px] flex flex-col"
+            <div key={colId} className="flex-1 min-w-[280px] flex flex-col snap-start"
               onDragOver={e => { e.preventDefault(); if (dragOverCol !== colId) setDragOverCol(colId); }}
               onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverCol(null); }}
               onDrop={() => handleDrop(colId)}>
@@ -649,7 +650,7 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
                     <TaskCard key={task.id} task={task} loggedHours={hoursByTask.get(task.id) ?? 0}
                       project={task.projectId ? projectById.get(task.projectId) : undefined}
                       category={task.categoryId ? categoryById.get(task.categoryId) : undefined}
-                      onOpenMenu={(t, anchor) => setMenu({ task: t, x: anchor.right, y: anchor.bottom, top: anchor.top })}
+                      onOpenMenu={(t, el) => { const r = el.getBoundingClientRect(); setMenu({ task: t, x: r.right, y: r.bottom, top: r.top, trigger: el }); }}
                       onDragStart={setDraggingId} onDragEnd={() => { setDraggingId(null); setDragOverCol(null); }}
                       isDragging={draggingId === task.id} />
                   ))}
@@ -671,7 +672,7 @@ export function KanbanBoard({ tasks, onTasksChange, onDeleteTask, availableTags 
       {/* Task actions menu — rendered at root with fixed position so it
           escapes the column's overflow clipping and any card hover-transform. */}
       {menu && (
-        <div role="menu" aria-label={`ตัวเลือกของงาน ${menu.task.title}`} className="wt-popover py-1.5 overflow-hidden"
+        <div ref={menuBoxRef} role="menu" aria-label={`ตัวเลือกของงาน ${menu.task.title}`} className="wt-popover py-1.5 overflow-hidden"
           style={{ position: "fixed", top: menuUp ? undefined : menu.y + 6, bottom: menuUp ? window.innerHeight - menu.top + 6 : undefined, left: menuLeft, width: MENU_WIDTH, zIndex: 60 }}>
           <button role="menuitem" onClick={() => { setEditing(menu.task); setMenu(null); }} className="wt-menu-item">
             <Pencil size={16} aria-hidden style={{ color: "var(--wt-muted)" }} /> แก้ไข

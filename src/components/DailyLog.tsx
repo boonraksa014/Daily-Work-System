@@ -2,7 +2,7 @@
 
 // บันทึกรายวัน — สไตล์ตาม design-system/taskflow/MASTER.md (token --wt-*, คลาส .wt-*)
 
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Plus, Trash2, ChevronLeft, ChevronRight, ChevronDown, CircleCheck, Circle, Pencil, Search, X, Ban, RotateCcw,
   CalendarDays, CalendarRange, NotebookPen, Timer, ListTodo, Clock, type LucideIcon,
@@ -17,6 +17,8 @@ import { DatePicker } from "./DatePicker";
 import { SingleSelect } from "./SingleSelect";
 import { todayStr, offsetDate } from "../lib/date";
 import { fmtDateTH, fmtHours } from "../lib/format";
+import { useDialogFocus } from "../lib/useDialogFocus";
+import { useEscapeLayer } from "../lib/useEscapeLayer";
 
 export interface LogEntry {
   id: string;
@@ -55,9 +57,10 @@ const TASK_STATUS_UI: Record<Task["status"], { icon: LucideIcon; ink: string; la
 
 /** กรอบ popup ของฟอร์มเพิ่ม/แก้รายการ (Esc ปิดได้ — จัดการใน DailyLog) */
 function EntryDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const boxRef = useDialogFocus<HTMLDivElement>();
   return (
     <div className="wt-scrim" style={{ zIndex: 50 }} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby="entry-form-title" className="wt-dialog flex flex-col overflow-hidden"
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="entry-form-title" className="wt-dialog flex flex-col overflow-hidden"
         style={{ maxWidth: "28rem", padding: 0, maxHeight: "90vh" }} onClick={e => e.stopPropagation()}>
         {children}
       </div>
@@ -228,7 +231,8 @@ function EntryCard({ entry, categories, tasks, projects, onToggle, onDelete, onE
       style={{
         padding: "0.875rem 1rem",
         borderColor: cancelled ? "var(--wt-danger-line)" : entry.done ? "var(--wt-done-line)" : undefined,
-        opacity: cancelled ? 0.65 : 1,
+        // ยกเลิกแล้ว: พื้น soft + ขอบแดง + ป้าย + ขีดฆ่า (ไม่ใช้ opacity — ทำให้ตัวหนังสืออ่านยาก)
+        background: cancelled ? "var(--wt-soft)" : undefined,
       }}>
       {/* Toggle */}
       <button onClick={() => onToggle(entry.id)} aria-pressed={entry.done} aria-label={`เสร็จแล้ว: ${entry.title}`}
@@ -273,7 +277,7 @@ function EntryCard({ entry, categories, tasks, projects, onToggle, onDelete, onE
       </div>
 
       {/* Actions */}
-      <div className="shrink-0 flex items-start gap-0.5 -mr-1.5 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+      <div className="shrink-0 flex items-start gap-0.5 -mr-1.5 opacity-60 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity">
         <button onClick={() => onEdit(entry.id)} aria-label="แก้ไขรายการ" title="แก้ไข" className="wt-icon-btn wt-icon-btn--sm">
           <Pencil size={16} aria-hidden />
         </button>
@@ -317,13 +321,8 @@ export function DailyLog({ entries, categories, tasks, projects, onEntriesChange
   const [headerOpen, setHeaderOpen] = useState(false); // ย่อ/ขยายส่วนสถิติของ header (เริ่มต้น = ยุบ)
   const [cancelling, setCancelling] = useState<LogEntry | null>(null);
 
-  // ปิด popup เพิ่ม/แก้ไขด้วย Escape
-  useEffect(() => {
-    if (!showAdd && !editingId) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setShowAdd(false); setEditingId(null); } };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showAdd, editingId]);
+  // ปิด popup เพิ่ม/แก้ไขด้วย Escape (ถ้ามี dropdown เปิดอยู่ในฟอร์ม Esc แรกปิดแค่ dropdown)
+  useEscapeLayer(showAdd || !!editingId, () => { setShowAdd(false); setEditingId(null); });
 
   const q = query.trim().toLowerCase();
   const matchSearch = (e: LogEntry) => !q || e.title.toLowerCase().includes(q) || (e.note?.toLowerCase().includes(q) ?? false) || e.category.toLowerCase().includes(q);

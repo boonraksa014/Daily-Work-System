@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useDialogFocus } from "@/lib/useDialogFocus";
+import { useEscapeLayer } from "@/lib/useEscapeLayer";
 
 function pad(n: number) { return String(n).padStart(2, "0"); }
 function toKey(d: Date) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -21,6 +23,17 @@ interface DatePickerProps {
 
 const CAL_WIDTH = 268;
 
+// กล่องปฏิทิน: mount ตอนเปิดเท่านั้น → useDialogFocus จำปุ่มที่เปิดได้ถูกตัว
+// (Tab วนในปฏิทิน, เปิดแล้วโฟกัสวันที่เลือก/วันนี้, ปิดแล้วโฟกัสกลับปุ่มวันที่)
+function CalendarDialog({ style, children }: { style: CSSProperties; children: ReactNode }) {
+  const ref = useDialogFocus<HTMLDivElement>();
+  return (
+    <div ref={ref} role="dialog" aria-modal="true" aria-label="ปฏิทิน" className="wt-popover fixed p-3" style={style}>
+      {children}
+    </div>
+  );
+}
+
 export function DatePicker({ value, onChange, min, max, tone = "default", placeholder = "เลือกวันที่", clearable, ariaLabel }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ x: number; top: number | null; bottom: number | null } | null>(null);
@@ -30,16 +43,15 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", onKey);
     };
   }, [open]);
+  // Esc ปิดแค่ปฏิทิน (ไม่ปิดฟอร์มที่อยู่ข้างหลัง)
+  useEscapeLayer(open, () => setOpen(false));
 
   function openAt(e: React.MouseEvent) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -70,6 +82,9 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
   const monthLabel = first.toLocaleDateString("th-TH", { month: "long", year: "numeric" });
   const todayKey = toKey(today);
   const disabled = (key: string) => (min !== undefined && key < min) || (max !== undefined && key > max);
+  // วันที่จะได้โฟกัสตอนเปิด: วันที่เลือกไว้ → วันนี้ → วันที่ 1 (ถ้าอยู่ในเดือนที่แสดง)
+  const viewPrefix = `${view.y}-${pad(view.m + 1)}-`;
+  const focusKey = value.startsWith(viewPrefix) ? value : todayKey.startsWith(viewPrefix) ? todayKey : `${viewPrefix}01`;
 
   return (
     <>
@@ -90,7 +105,7 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
       {open && pos && (
         <>
           <div className="fixed inset-0" style={{ zIndex: 90 }} onClick={() => setOpen(false)} />
-          <div role="dialog" aria-label="ปฏิทิน" className="wt-popover fixed p-3"
+          <CalendarDialog
             style={{ top: pos.top ?? undefined, bottom: pos.bottom ?? undefined, left: pos.x, width: CAL_WIDTH, zIndex: 91, transformOrigin: pos.bottom !== null ? "bottom" : "top" }}>
             {/* Month nav */}
             <div className="flex items-center justify-between mb-2">
@@ -119,6 +134,7 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
                 const key = toKey(new Date(view.y, view.m, day));
                 return (
                   <button key={day} type="button" disabled={disabled(key)} onClick={() => pick(day)}
+                    data-autofocus={key === focusKey && !disabled(key) ? "" : undefined}
                     className="wt-cal-day" aria-pressed={key === value} aria-current={key === todayKey ? "date" : undefined}>
                     {day}
                   </button>
@@ -137,7 +153,7 @@ export function DatePicker({ value, onChange, min, max, tone = "default", placeh
                 </button>
               )}
             </div>
-          </div>
+          </CalendarDialog>
         </>
       )}
     </>

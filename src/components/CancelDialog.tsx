@@ -1,8 +1,10 @@
 "use client";
 
 // CancelDialog — popup ยืนยันการ "ยกเลิกงาน" พร้อมช่องกรอกหมายเหตุ
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Ban } from "lucide-react";
+import { useDialogFocus } from "@/lib/useDialogFocus";
+import { useEscapeLayer } from "@/lib/useEscapeLayer";
 
 interface Props {
   title: string;                       // ชื่องาน/รายการที่จะยกเลิก
@@ -12,16 +14,13 @@ interface Props {
 
 export function CancelDialog({ title, onConfirm, onClose }: Props) {
   const [note, setNote] = useState("");
+  const boxRef = useDialogFocus<HTMLDivElement>();
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(true, onClose);
 
   return (
     <div className="wt-scrim" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby="cancel-title" onClick={e => e.stopPropagation()} className="wt-dialog">
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="cancel-title" onClick={e => e.stopPropagation()} className="wt-dialog">
         <div className="flex items-start gap-3">
           <span className="wt-dialog-icon wt-dialog-icon--danger">
             <Ban size={20} aria-hidden />

@@ -54,7 +54,7 @@ export function DashboardView({ tasks, logEntries, onNavigate }: DashboardViewPr
   const QUICK_STATS: { icon: LucideIcon; tone: Tone; label: string; value: number; unit: string; nav: View }[] = [
     { icon: NotebookPen, tone: "brand", label: "งานวันนี้",      value: todayLogs.length, unit: "รายการ", nav: "log" },
     { icon: CircleCheck, tone: "done",  label: "เสร็จแล้ววันนี้", value: todayDone,        unit: "รายการ", nav: "log" },
-    { icon: Timer,       tone: "brand", label: "ชม. ที่ทำเสร็จ", value: todayHours,       unit: "ชม.",   nav: "log" },
+    { icon: Timer,       tone: "brand", label: "ชั่วโมงงานที่เสร็จ", value: todayHours,       unit: "ชม.",   nav: "log" },
     { icon: Clock,       tone: "prog",  label: "กำลังดำเนินการ", value: inProgress,       unit: "งาน",   nav: "kanban" },
   ];
 
@@ -68,20 +68,20 @@ export function DashboardView({ tasks, logEntries, onNavigate }: DashboardViewPr
     <div className="space-y-5">
       {/* Hero — the one gradient surface on this page */}
       <section aria-labelledby="dash-greeting" className="relative overflow-hidden"
-        style={{ background: "var(--wt-brand-gradient)", borderRadius: "var(--wt-r-xl)", boxShadow: "var(--wt-shadow-brand)" }}>
-        <div aria-hidden className="absolute" style={{ width: 220, height: 220, borderRadius: "50%", background: "rgba(255,255,255,0.08)", top: -70, right: -50 }} />
-        <div aria-hidden className="absolute" style={{ width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,0.06)", bottom: -40, left: 80 }} />
+        style={{ background: "var(--wt-hero-shade), var(--wt-brand-gradient)", borderRadius: "var(--wt-r-xl)", boxShadow: "var(--wt-shadow-brand)" }}>
+        <div aria-hidden className="absolute" style={{ width: 220, height: 220, borderRadius: "50%", background: "rgba(255,255,255,0.06)", top: -70, right: -50 }} />
+        <div aria-hidden className="absolute" style={{ width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,0.04)", bottom: -40, left: 80 }} />
         <div className="relative px-6 py-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p style={{ fontSize: "var(--wt-text-sm)", color: "#fff", opacity: 0.92, fontWeight: 600 }}>
+              <p style={{ fontSize: "var(--wt-text-sm)", color: "#fff", fontWeight: 600 }}>
                 {new Date().toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
               </p>
-              <h1 id="dash-greeting" style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, color: "#fff", marginTop: 4, lineHeight: 1.25 }}>
+              <h2 id="dash-greeting" style={{ fontSize: "var(--wt-text-xl)", fontWeight: 800, color: "#fff", marginTop: 4, lineHeight: 1.25 }}>
                 {greet.text}!
-              </h1>
+              </h2>
               <p style={{ fontSize: "var(--wt-text-base)", color: "#fff", marginTop: 6, fontWeight: 600 }}>
-                คุณมี <span className="px-1.5 py-0.5" style={{ background: "rgba(255,255,255,0.22)", borderRadius: "var(--wt-r-sm)", fontWeight: 800 }}>{inProgress} งาน</span> ที่กำลังดำเนินการอยู่
+                คุณมี <span className="px-1.5 py-0.5" style={{ background: "rgba(255,255,255,0.16)", borderRadius: "var(--wt-r-sm)", fontWeight: 800 }}>{inProgress} งาน</span> ที่กำลังดำเนินการอยู่
               </p>
             </div>
             <span aria-hidden className="hidden sm:flex items-center justify-center shrink-0"
